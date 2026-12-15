@@ -1178,3 +1178,5 @@ main[data-page="Replay"] {
   font-size: 12px;
   padding: 8px;
 }
+
+.garage select[data-k="Vehicle"] {max-width: 73%; width:auto;}

@@ -10,7 +10,7 @@ export default defineConfig({
         order: "pre",
         handler(html) {
           return html.replace(
-            '<meta http-equiv="refresh" content="0;url=./dist/" />',
+            '<meta http-equiv="refresh" content="0;url=./dist/?v=2" />',
             '<script type="module" src="/src/main.js"></script>',
           );
         },

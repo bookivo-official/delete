@@ -306,6 +306,13 @@ ui.onchange = (e) => {
     document.querySelector("canvas").style.filter = lens.filter;
     return;
   }
+  if (k === "Vehicle") {
+    id = v;
+    o.Category = 0;
+    showroom(id, p);
+    render();
+    return;
+  }
   if (k === "Category") {
     o.Category = v;
     id = v ? cars.findIndex((c) => c[1] === classes[v]) : p.car;
