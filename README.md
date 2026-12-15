@@ -1,6 +1,6 @@
 # VELOCITY X 2.0
 
-An original single-player WebGL 2 arcade racer. Choose one of 26 fictional cars, a mode and one of seven circuits. All art, audio and fonts ship locally. There is no account or asset service to set up. Solstice Apex is a separate free car in slot 26, with the original Blender-authored body and wheels; slot 09 remains the Solstice SV.
+An original single-player WebGL 2 arcade racer. Choose one of 26 fictional cars, a mode and one of seven circuits. All art, audio and fonts ship locally. There is no account or asset service to set up. Solstice Apex is a separate free car in slot 26, and slot 09 remains the distinct Solstice SV. All 26 cars now use original Blender-exported bodies and wheels by default. The initial menu loads only the active car; the garage loads on selection, and races load the actual grid. Alpine Highway and Himalayan Expedition ship Blender-sculpted trackside terrain and solid trees, with lower-detail meshes on lower settings.
 
 ![Alpine race](screenshots/v2/world2.jpg)
 

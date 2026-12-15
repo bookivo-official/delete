@@ -1,3 +1,4 @@
+import { BLENDER_APEX_ID, formula, tall } from "./fleet.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
@@ -13,7 +14,9 @@ export const source = (name) =>
     name +
     (["solstice_blender.glb", "solstice_tire.glb"].includes(name)
       ? "?v=reference2"
-      : "");
+      : name.startsWith("vx_")
+        ? "?v=blender-fleet1"
+        : "");
 const cache = new Map();
 async function load(name) {
   const [key, ext] = name.split(".");
@@ -34,17 +37,53 @@ async function load(name) {
     ext === "webp" && ["rock_07", "fern_02"].includes(key) ? key + "Map" : key
   ] = file;
 }
-const blenderSolstice = ["solstice_blender.glb", "solstice_tire.glb"];
-const garage = ["studio.hdr", "concept.glb", ...blenderSolstice];
-export async function prepare(id, progress) {
-  let list =
+export function fleetModels(id) {
+  if (id === BLENDER_APEX_ID) return ["solstice_blender", "solstice_tire"];
+  return [
+    "vx_car_" + String(id).padStart(2, "0"),
+    "vx_wheel_" +
+      (formula(id)
+        ? "formula"
+        : tall(id)
+          ? "utility"
+          : id >= 21
+            ? "luxury"
+            : "sport"),
+  ];
+}
+const vehicleFiles = (ids) => [
+  ...new Set(ids.flatMap((id) => fleetModels(id).map((key) => key + ".glb"))),
+];
+const garage = ["studio.hdr", "concept.glb"];
+function request(name) {
+  if (!cache.has(name)) {
+    cache.set(
+      name,
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error("Timeout")), 18000);
+        load(name)
+          .then(resolve, reject)
+          .finally(() => clearTimeout(timer));
+      }).catch((e) => {
+        // Don't hammer a missing optional asset during this Play session.
+        console.warn("Using fallback for " + name, e.message);
+      }),
+    );
+  }
+  return cache.get(name);
+}
+export function prepareVehicles(ids) {
+  return Promise.all(vehicleFiles(ids).map(request));
+}
+export async function prepare(id, progress, cars = [], quality = 3) {
+  const list =
     id === undefined
-      ? garage
+      ? [...garage, ...vehicleFiles(cars)]
       : [
           "sky.webp",
           "asphalt_02Diffuse.webp",
           "asphalt_02nor_gl.webp",
-          ...blenderSolstice,
+          ...vehicleFiles(cars),
         ];
   if ([1, 2, 3, 5, 6].includes(id))
     list.push(
@@ -64,27 +103,20 @@ export async function prepare(id, progress) {
       "bark.webp",
       "gravel_roadDiffuse.webp",
     );
+  if ([2, 3, 6].includes(id)) list.push("vx_forest.glb");
   if (id === 6) list.push("himalaya.webp");
+  if (id === 2 || id === 6)
+    list.push(
+      "vx_mountain_" +
+        (id === 2 ? "alpine" : "himalaya") +
+        (quality < 2 ? "_low" : "") +
+        ".glb",
+    );
   let n = 0;
   progress(0, "Preparing graphics");
   await Promise.all(
     list.map(async (name) => {
-      if (!cache.has(name))
-        cache.set(
-          name,
-          Promise.race([
-            load(name),
-            new Promise((_, reject) =>
-              setTimeout(() => reject(Error("Timeout")), 18000),
-            ),
-          ]),
-        );
-      try {
-        await cache.get(name);
-      } catch (e) {
-        cache.delete(name);
-        console.warn("Using fallback for " + name, e.message);
-      }
+      await request(name);
       progress(
         ++n / (list.length + 1),
         name.split(".")[0].replaceAll("_", " "),

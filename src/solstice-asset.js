@@ -52,7 +52,7 @@ function transfer(root, asset, materialFor, hideWing = false) {
   }
   return parts;
 }
-function stripes(root, panels, material) {
+function stripes(root, panels, material, length) {
   if (!panels.length) return;
   const ray = new T.Raycaster(),
     origin = new T.Vector3(),
@@ -64,7 +64,7 @@ function stripes(root, panels, material) {
     let previous = -1,
       lastY = 0;
     for (let i = 0; i <= 70; i++) {
-      const z = -2.2 + (4.52 * i) / 70;
+      const z = -length * 0.5 + (length * i) / 70;
       const hits = [0.028, 0.138].map((u) => {
         origin.set(side * u, 2.75, z);
         ray.set(origin, down);
@@ -91,10 +91,16 @@ function stripes(root, panels, material) {
   material.side = T.DoubleSide;
   root.add(new T.Mesh(geo, material));
 }
-export function mountBlenderSolstice(body, asset, palette, style) {
+export function mountBlenderSolstice(
+  body,
+  asset,
+  palette,
+  style,
+  { apex = false, length = 4.52 } = {},
+) {
   const model = new T.Group(),
     copies = new Map();
-  model.name = "Blender Solstice body";
+  model.name = apex ? "Blender Solstice body" : "Blender fleet body";
   // The authored painted skin contains mirrored single-sided panels. Their
   // backfaces must render from either garage camera side rather than expose
   // the graphite undertray through the body.
@@ -104,11 +110,11 @@ export function mountBlenderSolstice(body, asset, palette, style) {
   let original = null;
   asset.traverse((node) => {
     for (const m of [].concat(node.material || [])) {
-      if (!original && /^body_?paint_?orange/.test(name(m))) original = m;
+      if (!original && /^body_?paint/.test(name(m))) original = m;
     }
   });
   if (original) {
-    if ((style.paint == null || style.paint === 2) && original.color)
+    if (apex && (style.paint == null || style.paint === 2) && original.color)
       palette.paint.color.copy(original.color);
     if (style.paint !== 14) {
       palette.paint.metalness = original.metalness ?? 0.12;
@@ -131,7 +137,8 @@ export function mountBlenderSolstice(body, asset, palette, style) {
       const next = m?.clone?.() ?? palette.dark.clone();
       if (/^orangeshade|^vx_paintshade/.test(n))
         next.color.copy(palette.paint.color).multiplyScalar(0.72);
-      if (next.map) next.map.userData.shared = true;
+      for (const value of Object.values(next))
+        if (value?.isTexture) value.userData.shared = true;
       copies.set(m, next);
     }
     return copies.get(m);
@@ -149,25 +156,38 @@ export function mountBlenderSolstice(body, asset, palette, style) {
       model,
       parts.filter((p) => [].concat(p.material).includes(palette.paint)),
       palette.accent,
+      length,
     );
   return true;
 }
-export function mountBlenderWheel(wheel, asset, side, palette, style) {
+export function mountBlenderWheel(
+  wheel,
+  asset,
+  side,
+  palette,
+  style,
+  { apex = false, radius = 0.37 } = {},
+) {
   const model = new T.Group(),
     copies = new Map();
-  model.name = "Blender Solstice wheel";
+  model.name = apex ? "Blender Solstice wheel" : "Blender fleet wheel";
   const map = (m) => {
     if (
       /^(vx_(rim|wheel_metal)|rim|wheelrim|wheel_(spoke|alloy)|alloy)/.test(
         name(m),
       ) &&
-      style.wheel
+      (style.wheel || style.rim)
     )
-      return palette.rim;
+      return style.wheel
+        ? palette.rim
+        : style.rim === 1
+          ? palette.silver
+          : palette.graphite;
     if (!copies.has(m)) copies.set(m, m?.clone?.() ?? palette.dark.clone());
     return copies.get(m);
   };
   if (!transfer(model, asset, map).length) return false;
+  if (!apex) model.scale.setScalar(radius / 0.37);
   if (side < 0) model.rotation.y = Math.PI;
   wheel.add(model);
   return true;

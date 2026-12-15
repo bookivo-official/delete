@@ -6,7 +6,7 @@ import "@fontsource/barlow-condensed/latin-800-italic.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-800.css";
 import "./style.css";
-import { prepare } from "./assets.js";
+import { prepare, prepareVehicles } from "./assets.js";
 import { names } from "./track.js";
 import { lens, capture } from "./render.js";
 import { classes, photoPanel } from "./ui.js";
@@ -49,7 +49,7 @@ let p = load(),
   intro = document.querySelector("#intro"),
   delay;
 let busy = false;
-async function loading(trackId, build) {
+async function loading(trackId, build, vehicles = [id]) {
   busy = true;
   document.body.append(intro);
   intro.innerHTML =
@@ -62,7 +62,7 @@ async function loading(trackId, build) {
       Math.round(n * 100) + "% • " + label;
   }
   try {
-    await prepare(trackId, progress);
+    await prepare(trackId, progress, vehicles, p.settings.Quality);
     build();
     progress(1, "Ready");
     intro.remove();
@@ -98,6 +98,18 @@ function render() {
   ui.dataset.page = page;
   if (page === "Race") display(r, p, perspective());
 }
+function showGarage() {
+  const selected = id;
+  showroom(selected, p);
+  prepareVehicles([selected]).then(() => {
+    if (
+      selected === id &&
+      !r &&
+      !["Race", "Paused", "Photo", "Replay", "Results"].includes(page)
+    )
+      showroom(selected, p);
+  });
+}
 function go(next) {
   if (next !== "Photo") document.querySelector("canvas").style.filter = "none";
   keys = {};
@@ -110,7 +122,7 @@ function go(next) {
     clearRace();
     r = null;
     if (!["Garage", "Home"].includes(next)) id = p.car;
-    showroom(id, p);
+    showGarage();
   }
   render();
   audio.update(p.settings, page === "Race" ? r : null, perspective());
@@ -180,13 +192,17 @@ function action(a) {
       { ...o },
     );
     event.test = test;
-    return loading(o.Track, () => {
-      r = event;
-      replay = new Replay();
-      lights = null;
-      grid(r, p);
-      go("Race");
-    });
+    return loading(
+      o.Track,
+      () => {
+        r = event;
+        replay = new Replay();
+        lights = null;
+        grid(r, p);
+        go("Race");
+      },
+      event.all.map((entry) => entry.id),
+    );
   }
   if (a === "Resume") return go("Race");
   if (a === "Cam") {
@@ -267,7 +283,7 @@ function action(a) {
     return go(a);
   }
   save(p);
-  showroom(id, p);
+  showGarage();
   render();
 }
 ui.onclick = (e) => {
@@ -309,14 +325,14 @@ ui.onchange = (e) => {
   if (k === "Vehicle") {
     id = v;
     o.Category = 0;
-    showroom(id, p);
+    showGarage();
     render();
     return;
   }
   if (k === "Category") {
     o.Category = v;
     id = v ? cars.findIndex((c) => c[1] === classes[v]) : p.car;
-    showroom(id, p);
+    showGarage();
     render();
     return;
   }
@@ -336,7 +352,7 @@ ui.onchange = (e) => {
         Spoiler: "wing",
       }[k]
     ] = v;
-    showroom(id, p);
+    showGarage();
   }
   save(p);
   if (e.target.id === "username") {

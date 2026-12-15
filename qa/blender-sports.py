@@ -1,0 +1,606 @@
+import bpy, math, os, sys, json
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
+from bisect import bisect_right
+from math import sin,cos,pi,sqrt
+O=sys.argv[sys.argv.index('--')+1] if '--' in sys.argv else '/tmp/vx10-sport'
+os.makedirs(O,exist_ok=True)
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.delete(use_global=False)
+for collection in list(bpy.data.collections):
+ if collection.name=='Collection': bpy.data.collections.remove(collection)
+scene=bpy.context.scene
+def group(name):
+ c=bpy.data.collections.new(name); scene.collection.children.link(c); return c
+BODY=group('Body | exterior and lamps')
+WHEELS=group('Wheel assembly | independent pivots')
+STUDIO=group('Studio | Blender preview only')
+ACTIVE=BODY
+def srgb(v):
+ return v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4
+def color(hexv):
+ return tuple(srgb(((hexv>>p)&255)/255) for p in [16,8,0])
+def mat(n,h,m=.0,r=.5,coat=0,glow=0):
+ a=bpy.data.materials.new(n);a.use_nodes=True
+ c=color(h)
+ a.diffuse_color=(*c,1)
+ b=a.node_tree.nodes.get('Principled BSDF')
+ for k,v in [('Base Color',(*c,1)),('Metallic',m),('Roughness',r),('Coat Weight',coat),('Coat Roughness',.22)]:
+  b.inputs[k].default_value=v
+ if glow:
+  b.inputs['Emission Color'].default_value=(*c,1)
+  b.inputs['Emission Strength'].default_value=glow
+ return a
+OR=mat('BodyPaint_Orange',0xf44b08,.105,.348,.047)
+DOR=mat('OrangeShade_Folded_Lips',0xc84008,.105,.34,.09)
+CA=mat('Carbon_Satin_Black',0x151b20,.24,.40,.18)
+GR=mat('Graphite_Aero_Blades',0x2b3339,.52,.39,.15)
+EC=mat('WheelWell_Deep_Black',0x090c0e,.01,.76)
+GL=mat('Glass_Tinted_Smoke',0x111a20,.005,.32,.025)
+HG=mat('Headlamp_Inner_Lens',0x151b20,.02,.38,.015)
+LE=mat('Headlamp_LED_White',0xc0ccd6,.08,.27,.0,.32)
+TL=mat('Taillamp_LED_Red',0xe92e39,.15,.24,.34,.75)
+MK=mat('SideMarker_Amber',0xd9932e,.18,.29,.21,.28)
+SEAM=mat('Shutline_Charcoal',0x762a0e,.10,.65)
+MET=mat('Brake_Exhaust_Gunmetal',0x343b40,.36,.49)
+RU=mat('TireRubber',0x141619,.02,.75)
+RR=mat('WheelRim_Matte_Graphite',0x111619,.20,.42,.03)
+RC=mat('Caliper_Lava_Orange',0xbf3a11,.31,.34)
+BOARD=mat('Plate_Graphite',0x293135,.29,.59)
+for m,level in [(OR,.21),(DOR,.21),(GL,.10),(HG,.16)]:
+ m.node_tree.nodes.get('Principled BSDF').inputs['Specular IOR Level'].default_value=level
+def V(p):
+ x,y,z=p
+ return (x,-z,y)
+def mesh(n,vs,fs,m,smooth=False):
+ g=bpy.data.meshes.new(n); g.from_pydata([V(v) for v in vs],[],fs);g.update()
+ o=bpy.data.objects.new(n,g);ACTIVE.objects.link(o)
+ if m:g.materials.append(m)
+ if smooth:
+  for q in g.polygons:q.use_smooth=True
+ return o
+def panel(n,rows,m,smooth=False,reverse=False):
+ w=len(rows[0]); h=len(rows)
+ f=[]
+ for j in range(h-1):
+  for i in range(w-1):
+   a=j*w+i
+   face=(a,a+w,a+w+1,a+1)
+   f.append(face[::-1] if reverse else face)
+ return mesh(n,[u for row in rows for u in row],f,m,smooth)
+def box(n,c,sz,m,bevel=0):
+ x,y,z=c; a,b,d=(v/2 for v in sz)
+ vs=[(x+sx*a,y+sy*b,z+sz*d) for sx,sy,sz in [(-1,-1,-1),(1,-1,-1),(1,1,-1),(-1,1,-1),(-1,-1,1),(1,-1,1),(1,1,1),(-1,1,1)]]
+ f=[(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
+ o=mesh(n,vs,f,m)
+ if bevel:
+  b=o.modifiers.new('Edge radii','BEVEL');b.width=bevel;b.segments=2
+  n=o.modifiers.new('Weighted panel normals','WEIGHTED_NORMAL');n.keep_sharp=True
+ return o
+def slab(n,points,delta,m):
+ n0=len(points);a=list(points);d=list(delta)
+ return mesh(n,a+[tuple(p[i]+d[i] for i in range(3)) for p in a],
+  [tuple(range(n0)),tuple(range(2*n0-1,n0-1,-1))]+[(i,(i+1)%n0,(i+1)%n0+n0,i+n0) for i in range(n0)],m)
+def curve(n,pts,r,m,res=3):
+ c=bpy.data.curves.new(n,'CURVE');c.dimensions='3D';c.resolution_u=5;c.bevel_depth=r;c.bevel_resolution=res
+ s=c.splines.new('POLY');s.points.add(len(pts)-1)
+ for p,v in zip(s.points,pts):p.co=(*V(v),1)
+ o=bpy.data.objects.new(n,c);ACTIVE.objects.link(o);c.materials.append(m)
+ return o
+def radial(n,axis,c,profile,m,N=36,cap=False):
+ cx,cy,cz=c; vs=[]
+ for d,R in profile:
+  for j in range(N):
+   a=j*2*pi/N
+   if axis=='x':vs.append((cx+d,cy+R*cos(a),cz+R*sin(a)))
+   elif axis=='z':vs.append((cx+R*cos(a),cy+R*sin(a),cz+d))
+   else:vs.append((cx+R*cos(a),cy+d,cz+R*sin(a)))
+ fs=[]
+ for j in range(len(profile)-1):
+  f=j*N
+  for i in range(N):
+   k=(i+1)%N
+   face=(f+i,f+N+i,f+N+k,f+k)
+   fs.append(face[::-1] if axis=='x' else face)
+ if cap: fs += [tuple(reversed(range(N))),tuple(range((len(profile)-1)*N,len(profile)*N))]
+ return mesh(n,vs,fs,m,True)
+def patch(n,pts,m):return mesh(n,pts,[list(range(len(pts)))],m)
+def orientation(loop):
+ return sum(loop[i][0]*loop[(i+1)%len(loop)][1]-loop[(i+1)%len(loop)][0]*loop[i][1] for i in range(len(loop)))
+def hole_winding(outer,hole):
+ return hole[::-1] if orientation(outer)*orientation(hole)>0 else hole
+
+def mirror(P,S):return [(x*S,y,z) for x,y,z in P]
+def linear(xs,z):
+ if z<=xs[0][0]:return xs[0][1:]
+ if z>=xs[-1][0]:return xs[-1][1:]
+ i=bisect_right([a[0] for a in xs],z)-1
+ a,b=xs[i],xs[i+1];u=(z-a[0])/(b[0]-a[0])
+ return tuple(x+(y-x)*u for x,y in zip(a[1:],b[1:]))
+
+from mathutils.geometry import tessellate_polygon
+from bisect import bisect_right
+# Slot dimensions pinned to fleet.js. Each design has an authored axis, roof,
+# shoulders, grille architecture, side sculpture, lighting and rear aero.
+FLEET=[
+ ('Vortex S1','concept',2.8,4.45,2.19,1.17,.60,.38,0xf63319),
+ ('Phantom GT','pony',2.73,4.80,1.95,1.40,.86,.37,0x1b49a9),
+ ('Apex RS','round',2.46,4.57,1.93,1.29,.68,.36,0xe9eef4),
+ ('Titan X','coach',3.29,5.32,2.12,1.86,1.22,.44,0x2c3745),
+ ('Spectre V8','blade',2.65,4.43,1.97,1.24,.64,.37,0xf2391f),
+ ('Inferno R','teardrop',2.67,4.59,2.03,1.19,.56,.37,0xf96a09),
+ ('Nemesis Z','arc',2.71,4.86,2.08,1.21,.74,.39,0x075fd7),
+ ('Velocity One','fin',2.78,4.88,2.06,1.16,.51,.39,0xe6edf2),
+ ('Solstice SV','wedge',2.70,4.87,2.08,1.16,.57,.37,0xef6310),
+ ('Viridian ST','vent',2.62,4.56,1.99,1.19,.60,.36,0x80d81d),
+ ('Argent BC','quad',2.81,4.71,2.05,1.22,.62,.38,0x9aaabd),
+]
+# body rows use [z/L, half width frac, center height ratio, sculpted shoulder ratio]
+# across each longitudinal family. Explicitly defined, not varied by index noise.
+BELTS={
+ 'concept':[(-1,.74,.52,.51),(-.77,.973,.63,.62),(-.62,.996,.73,.76),(-.37,.92,.68,.66),(-.09,.86,.62,.60),(.28,.89,.61,.62),(.60,1,.60,.69),(.81,.94,.49,.51),(1,.65,.38,.37)],
+ 'pony':[(-1,.88,.61,.60),(-.79,.971,.68,.64),(-.56,1,.708,.70),(-.31,.968,.66,.66),(.02,.944,.63,.63),(.34,.951,.65,.63),(.58,.992,.66,.65),(.82,.952,.63,.61),(1,.87,.60,.58)],
+ 'round':[(-1,.76,.62,.57),(-.80,.959,.69,.65),(-.59,1,.74,.72),(-.27,.93,.68,.65),(.04,.89,.58,.56),(.32,.897,.55,.58),(.58,.978,.55,.67),(.82,.919,.49,.61),(1,.72,.41,.42)],
+ 'coach':[(-1,.90,.72,.68),(-.83,.97,.74,.70),(-.62,1,.74,.72),(-.33,.975,.75,.72),(.01,.963,.73,.70),(.37,.976,.710,.70),(.62,.994,.675,.681),(.84,.966,.654,.658),(1,.92,.651,.641)],
+ 'blade':[(-1,.82,.57,.55),(-.81,.98,.64,.63),(-.59,1,.70,.76),(-.32,.91,.67,.62),(.05,.875,.61,.55),(.37,.904,.56,.57),(.61,.999,.55,.65),(.87,.93,.46,.52),(1,.68,.37,.36)],
+ 'teardrop':[(-1,.69,.56,.49),(-.83,.92,.63,.61),(-.55,.998,.73,.70),(-.25,1,.71,.65),(.03,.920,.62,.55),(.34,.887,.55,.53),(.58,.982,.53,.64),(.81,.928,.461,.55),(1,.71,.384,.38)],
+ 'arc':[(-1,.85,.60,.60),(-.83,.963,.67,.66),(-.59,.999,.71,.74),(-.30,.969,.69,.68),(.01,.906,.63,.62),(.33,.904,.59,.57),(.58,.979,.59,.67),(.82,.944,.576,.58),(1,.807,.552,.535)],
+ 'fin':[(-1,.73,.44,.45),(-.82,.93,.52,.53),(-.57,1,.66,.75),(-.24,.936,.65,.63),(.04,.883,.56,.52),(.32,.888,.53,.53),(.59,.996,.51,.64),(.81,.927,.470,.49),(1,.705,.369,.36)],
+ 'wedge':[(-1,.87,.55,.51),(-.82,.97,.65,.64),(-.58,1,.72,.765),(-.29,.96,.67,.66),(.05,.939,.59,.57),(.31,.965,.55,.57),(.60,.997,.53,.65),(.84,.94,.44,.49),(1,.76,.355,.345)],
+ 'vent':[(-1,.83,.53,.53),(-.84,.966,.59,.59),(-.58,1,.71,.74),(-.31,.935,.67,.66),(.03,.89,.615,.59),(.35,.943,.58,.55),(.59,.99,.55,.66),(.83,.955,.49,.54),(1,.73,.42,.425)],
+ 'quad':[(-1,.84,.63,.59),(-.82,.962,.68,.66),(-.57,1,.75,.755),(-.28,.949,.68,.64),(.03,.882,.61,.58),(.31,.888,.56,.56),(.59,.997,.55,.665),(.82,.92,.52,.56),(1,.76,.43,.426)],
+}
+# front glass/canopy foot, roof leading line, roof/rear break and rear glass foot.
+# Each field is normalized along Z/L, with width fractions and top contours.
+CAB={
+ 'concept':(.41,.09,-.39,-.70,.77,.54,.56,.55),
+ 'pony':(.20,-.015,-.37,-.73,.86,.68,.72,.81),
+ 'round':(.387,.205,-.270,-.815,.86,.70,.684,.80),
+ 'coach':(.492,.31,-.78,-.974,.924,.848,.869,.928),
+ 'blade':(.46,.12,-.31,-.70,.77,.565,.578,.57),
+ 'teardrop':(.51,.174,-.406,-.76,.75,.51,.526,.56),
+ 'arc':(.458,.134,-.33,-.69,.78,.55,.558,.64),
+ 'fin':(.48,.17,-.47,-.71,.71,.493,.464,.49),
+ 'wedge':(.491,.122,-.41,-.72,.80,.52,.60,.625),
+ 'vent':(.453,.094,-.29,-.70,.79,.57,.587,.63),
+ 'quad':(.463,.142,-.36,-.76,.765,.53,.537,.57),
+}
+def hexmix(a,b,t):
+ return sum(round(((a>>shift)&255)*(1-t)+((b>>shift)&255)*t)<<shift for shift in [0,8,16])
+def area2(loop):
+ return sum(a[0]*b[1]-b[0]*a[1] for a,b in zip(loop,loop[1:]+loop[:1]))
+def tess_high(n,outer,holes,xyz,m):
+ out=[]
+ for loop in holes:
+  out.append(loop if area2(loop)*area2(outer)<0 else loop[::-1])
+ allp=[p for l in [outer,*out] for p in l]
+ chart=[[Vector((x,y,0)) for x,y in l] for l in [outer,*out]]
+ fs=tessellate_polygon(chart)
+ return mesh(n,[xyz(x,y) for x,y in allp],fs,m)
+def lerp(a,b,t):return a+(b-a)*t
+def ease(a,b,x):
+ t=max(0,min(1,(x-a)/(b-a)))
+ return t*t*(3-2*t)
+def span(a,b,n):return [lerp(a,b,j/(n-1)) for j in range(n)]
+def flatcurve(n,pts,r,m):
+ return curve(n,pts,r,m,1)
+def yfoil(n,upper,depth,m):return slab(n,upper,(0,-depth,0),m)
+def body_model(slot):
+ global ACTIVE
+ name,k,wb,length,wide,H,hood,r,painthex=FLEET[slot];L=length*.5;W=wide*.5
+ fAx=wb*.5+(.09 if slot==0 else 0);bAx=-wb*.5+(.09 if slot==0 else 0)
+ ACTIVE=group(f'{slot:02d} | {name} | editable body');body=ACTIVE
+ base=mat('BodyPaint_%02d'%slot,painthex,.28,.32,.30)
+ hue=mat('PaintFold_%02d'%slot,hexmix(painthex,0x241d1b,.31),.24,.35,.19)
+ hoodglass=mat('Glass_Window_%02d'%slot,0x182632,.12,.245,.12)
+ bright=mat('Metal_Exterior_%02d'%slot,0xb9c3ca if k=='coach' else 0x626b74,.57,.36,.12)
+ # hood and shoulder share the same front/rear arcs as the wheel geometry
+ sill=.28 if k=='coach' else .127 if k in ['fin','teardrop'] else .157
+ def widthrow(z):
+  a,b,c=linear(BELTS[k],z/L)
+  return W*a,H*b,H*c
+ def opening(z):
+  d=min(abs(z-fAx),abs(z-bAx));A=r+(.069 if k=='coach' else .046)
+  if d>A:return sill
+  return max(sill,r+sqrt(max(0,A*A-d*d)))
+ def side(z,y,s,plus=0):
+  w,cen,h=widthrow(z);edge=max(h,opening(z)+.018)
+  t=max(0,min(1,(y-sill)/max(.1,edge-sill)))
+  pinch=(.12 if k in ['teardrop','fin','blade','arc','quad'] else .02 if k=='coach' else .055)
+  pinch*=max(0,1-abs(z+.07)/(wb*.51))
+  x=w*(.925+.075*t)-W*pinch*sin(pi*t)**2
+  return ((x+plus)*s,y,z)
+ def section(z):
+  w,c,h=widthrow(z);h=max(h,opening(z)+.018)
+  crown=h+(.015 if k=='coach' else .026)
+  blend=.48 if k in ['wedge','blade','fin','vent'] else .54
+  return [(0,c,z),(.24*w,c+.004,z),(.53*w,c,z),(.78*w,lerp(c,crown,blend),z),(.91*w,crown,z),(w,h,z)]
+ def bonnet(x,z):
+  return linear([(a,y) for a,y,z in section(z)],abs(x))[0]
+ pts=set(span(-L,L,53)+[q[0]*L for q in BELTS[k]])
+ archR=r+(.069 if k=='coach' else .046)
+ for z0 in [bAx,fAx]:
+  for q in span(.003,pi-.003,25):pts.add(z0+archR*cos(q))
+ zs=sorted(pts)
+ for s in [-1,1]:
+  panel('Profiled_Fender_and_Deck_'+str(s),[mirror(section(z),s) for z in zs],base,k in ['round','arc','teardrop','quad'],s<0)
+  rows=[]
+  for z in zs:
+   y0=opening(z)
+   sh=section(z)[-1][1]
+   rows.append([side(z,lerp(sh,y0,t),s) for t in [0,.26,.57,.86,1]])
+  panel('Sculpted_Side_And_Wheel_Cutouts_'+str(s),rows,base,k not in ['wedge','coach','blade'],s>0)
+  for ai,z0 in enumerate([bAx,fAx]):
+   arch=[]
+   m=19 if k=='coach' else 20
+   for a in span(.12,pi-.12,m):
+    z=z0+archR*cos(a);y=r+archR*sin(a);x,_,_=side(z,y,s)
+    arch.append([(x+s*.002,y,z),(x-s*.066,y-.014,z),(x-s*.143,y-.013,z)])
+   panel('Deep_Fender_Well_%s_%d'%(s,ai),arch,EC,True,s>0)
+   if k=='coach':
+    outlines=[side(z0+(archR+.015)*cos(a),r+(archR+.015)*sin(a),s,.009) for a in span(.025,pi-.025,19)]
+    flatcurve('SUV_Fender_Cladding_'+str(s)+'_'+str(ai),outlines,.023,CA)
+  xa=.94 if k=='coach' else .93
+  skid=[(W*xa,sill+.006,bAx+.43),(W*(xa+.056),sill-.006,.18),(W*(xa+.041),sill-.004,fAx-.43),
+        (W*.858,sill+.061,fAx-.43),(W*.801,sill+.075,.12),(W*.85,sill+.094,bAx+.42)]
+  yfoil('Carved_Lower_Rocker_'+str(s),mirror(skid,s),.026,CA if k in ['coach','fin','vent','quad'] else hue)
+ # Glasshouse built from a unique canopy profile, not a generic sphere.
+ nose,peak,bend,tail,wb0,wt0,wt1,wb1=CAB[k]
+ front=[(s*W*wb0*f,bonnet(f*W*wb0,nose*L)+.006,nose*L-.036*f*f) for s,f in [(-1,1),(-1,.66),(-1,.32),(1,0),(1,.32),(1,.66),(1,1)]]
+ top=[(s*W*wt0*f,H*(.994-.027*f*f),peak*L-.044*f*f) for s,f in [(-1,1),(-1,.66),(-1,.32),(1,0),(1,.32),(1,.66),(1,1)]]
+ backU=[(s*W*wt1*f,H*((.94 if k=='pony' else .958 if k in ['fin','teardrop'] else .986)-.030*f*f),bend*L+.028*f*f) for s,f in [(-1,1),(-1,.66),(-1,.32),(1,0),(1,.32),(1,.66),(1,1)]]
+ backD=[(s*W*wb1*f,bonnet(f*W*wb1,tail*L)+.012,tail*L+.041*f*f) for s,f in [(-1,1),(-1,.66),(-1,.32),(1,0),(1,.32),(1,.66),(1,1)]]
+ def bowed(rowsA,rowsB,bulge=.028):
+  return [[(lerp(a[0],b[0],t),lerp(a[1],b[1],t)+bulge*sin(pi*t)*(1-.62*abs(a[0])/W),lerp(a[2],b[2],t))
+    for a,b in zip(rowsA,rowsB)] for t in span(0,1,8)]
+ panel('Raked_Flush_Windscreen',bowed(front,top,.023 if k!='coach' else .010),hoodglass,True,True)
+ roofM=CA if k in ['fin','teardrop','blade'] else base
+ panel('Distinct_Roof_Upper_Contour',bowed(backU,top,.024 if k in ['round','arc'] else .01),roofM,True)
+ panel('Rear_Fastback_Engine_Cover',bowed(backD,backU,.021),hoodglass if k not in ['fin','quad','blade'] else CA,True)
+ for s,idx in [(-1,0),(1,-1)]:
+  p,q,t,u=[P[idx] for P in [front,top,backU,backD]]
+  mid=(s*W*.796,lerp(p[1],u[1],.55)+.039,lerp(p[2],u[2],.47))
+  ir=(
+    [p,q,t,u,mid] if k in ['coach','pony','round','arc'] else
+    [p,q,(t[0]*1.01,t[1]-.013,t[2]+.035),(u[0]*1.07,u[1]+.024,u[2]+.13),mid])
+  vs=[(x+s*.004,y+.007,z) for x,y,z in ir]
+  patch('Side_Glass_Quarter_and_Door_'+str(s),vs,hoodglass)
+  flatcurve('Window_Perimeter_'+str(s),vs+[vs[0]],.010,CA)
+  flatcurve('A_Pillar_'+str(s),[p,q],.024 if k=='coach' else .016,base)
+  flatcurve('Rear_Buttress_'+str(s),[t,u],.054 if k=='coach' else .020 if k=='fin' else .030,base)
+  joint=tuple(lerp(a,b,.58 if k=='coach' else .66) for a,b in zip(q,t))
+  flatcurve('Quarter_Window_Black_Pillar_'+str(s),[joint,mid],.026 if k=='coach' else .012,CA)
+  if k=='coach':
+   joint2=tuple(lerp(a,b,.29) for a,b in zip(q,t))
+   mid2=tuple(lerp(a,b,.42) for a,b in zip(p,mid))
+   flatcurve('SUV_Front_Door_Pillar_'+str(s),[joint2,mid2],.024,CA)
+   zq=lerp(u[2],t[2],.43);yh=H*.978
+   flatcurve('Roof_Rail_'+str(s),[(s*W*.66,yh,t[2]-.16),(s*W*.65,yh+.020,zq),(s*W*.687,yh,q[2]-.19)],.020,bright)
+  mz=p[2]-.11; my=p[1]+(.145 if k=='coach' else .104)
+  mirrorpoly=[(.824*W,my-.016,mz+.076),(.965*W,my+.032,mz+.059),(1.074*W,my+.026,mz-.026),(1.067*W,my-.014,mz-.115),(.877*W,my-.028,mz-.079)]
+  slab('Mirror_Sculpted_Housing_'+str(s),mirror(mirrorpoly,s),(0,-.046,0),base if k not in ['fin','blade'] else CA)
+  flatcurve('Mirror_Stem_'+str(s),[p,(W*.846*s,my-.028,mz),(.951*W*s,my,mz-.054)],.015,CA)
+ # Side intakes use individually configured vector profiles on the side shell.
+ side_arches={
+  'concept':[(-.31,.24),(-.81,.25),(-.73,.62),(-.29,.55),(-.04,.41)],
+  'blade':[(-.51,.22),(-.92,.28),(-.87,.64),(-.63,.72),(-.26,.48)],
+  'teardrop':[(-.49,.25),(-.91,.30),(-.83,.65),(-.52,.69),(-.12,.49),(-.25,.39)],
+  'arc':[(-.25,.30),(-.85,.32),(-.79,.66),(-.61,.78),(-.18,.64),(.02,.44)],
+  'fin':[(-.75,.25),(-.99,.37),(-.76,.66),(-.39,.70),(-.24,.55),(-.43,.36)],
+  'wedge':[(-.60,.24),(-.92,.30),(-.86,.66),(-.61,.68),(-.51,.58),(-.56,.37)],
+  'vent':[(-.79,.36),(-.91,.44),(-.85,.68),(-.64,.66),(-.54,.54)],
+  'quad':[(-.33,.23),(-.85,.29),(-.83,.56),(-.49,.62),(-.31,.47)],
+ }
+ for s in [-1,1]:
+  zx0=fAx-.41;zx1=bAx+.46 if k not in ['coach','pony'] else bAx+.40
+  door=[side(zx0,H*.56,s,.007),side(zx0-.08,sill+.072,s,.010),side(zx1+.08,sill+.084,s,.009),side(zx1,H*.55,s,.006)]
+  if k=='coach':
+   door=[side(zx0,H*.67,s,.007),side(zx0-.07,sill+.03,s,.009),side(zx1,sill+.03,s,.009),side(zx1+.034,H*.67,s,.007)]
+  flatcurve('Door_Cut_And_Character_Profile_'+str(s),door,.0045,SEAM)
+  if k=='coach':
+   flatcurve('Rear_Door_Opening_'+str(s),[side(-.35,H*.70,s,.005),side(-.38,H*.64,s,.006),side(-.40,sill+.047,s,.007)],.006,SEAM)
+  mid=side((p[2] if isinstance(p,tuple) else 0)*.55 if False else zx1+.37,H*(.632 if k=='coach' else .585),s,.010)
+  box('Door_Hidden_Release_'+str(s),mid,(.015,.019,.117),CA,.003)
+  if k in side_arches:
+   pr=side_arches[k]
+   # Keep all intake features on the panel between wheel openings.
+   def Tj(q,y):
+    z=max(bAx+.39,min(fAx-.42,q*wb*.48))
+    return side(z,y*H,s,.020)
+   vv=[Tj(z,y) for z,y in pr]
+   c=(sum(v[0] for v in vv)/len(vv),sum(v[1] for v in vv)/len(vv),sum(v[2] for v in vv)/len(vv))
+   frame=[(x+s*.017,lerp(c[1],y,1.07),lerp(c[2],z,1.08)) for x,y,z in vv]
+   lip=[(x+s*.010,y,z) for x,y,z in vv]
+   Nv=len(vv); mesh('Deep_Intake_Sculpted_Perimeter_'+str(s),frame+lip,[(j,(j+1)%Nv,(j+1)%Nv+Nv,j+Nv) for j in range(Nv)],hue)
+   patch('Side_Intake_Opening_'+str(s),lip,EC)
+   if k in ['blade','vent','quad']:
+    for j in range(5):
+     dz=(j-2)*.036
+     a=(c[0]+s*.022,c[1]-.072,c[2]+dz)
+     b=(c[0]+s*.023,c[1]+.067,c[2]+dz+.012)
+     flatcurve('Intake_Duct_Grille_%s_%d'%(s,j),[a,b],.005,GR)
+   if k=='arc':
+    flatcurve('Hypercar_C_Arc_Two_Tone_'+str(s),[Tj(-.79,.32),Tj(-.94,.55),Tj(-.78,.70),Tj(-.38,.673),Tj(.03,.51)],.016,bright)
+  if k in ['pony','vent','blade']:
+   flatcurve('Deep_Shoulder_Door_Crease_'+str(s),[side(fAx-.22,H*.58,s,.003),side(fAx-.54,H*.55,s,.008),side(-.08,H*.51,s,.013),side(bAx+.31,H*.55,s,.008)],.006,hue)
+ # Front fascia corners have their own silhouette and recessed intake architecture.
+ sweep={'concept':.38,'pony':.16,'round':.40,'coach':.10,'blade':.46,'teardrop':.41,'arc':.28,'fin':.52,'wedge':.37,'vent':.33,'quad':.35}[k]
+ def zface(x,y):
+  xx=abs(x)/W; z=L-sweep*xx**3
+  top=bonnet(x,z)
+  return z+.018*sin(pi*max(0,min(1,(top-y)/max(.09,top-sill))))-.041*max(0,(top-y)/max(.09,top-sill))**2
+ def fp(x,y,d=0):return (x,y,zface(x,y)+d)
+ top=[(W*f,bonnet(W*f,L-sweep*abs(f)**3)) for f in span(-.963,.963,17)]
+ low=sill*.84;outer=top+[(W*f,low+(.014 if k=='coach' else .023)*f*f) for f in span(.963,-.963,17)]
+ front_h=min(y for x,y in top)
+ base_y=low+(front_h-low)*.26
+ bh=front_h-low
+ if k in ['pony','coach','arc']:
+  if k=='arc':
+   hole=[(.345*W*sin(a),lerp(base_y,front_h-.041,(cos(a)+1)/2)) for a in span(0,2*pi-.001,16)]
+  else:
+   edge=.49 if k=='pony' else .44
+   hole=[(-edge*W,base_y-.025),(edge*W,base_y-.025),((edge+.025)*W,front_h-.08),
+      ((edge-.063)*W,front_h-.032),(-(edge-.063)*W,front_h-.032),(-(edge+.025)*W,front_h-.08)]
+ else:
+  edge=.24 if k in ['vent','fin'] else .34
+  hole=[(-edge*W,base_y-.028),(edge*W,base_y-.028),((edge+.079)*W,base_y+.088),(-(edge+.079)*W,base_y+.088)]
+ sides=[]
+ for s in [-1,1]:
+  a=.545 if k in ['pony','coach','arc'] else .422
+  Bz=.876 if k not in ['round','coach'] else .827
+  L0=base_y-.013; L1=base_y+.124 if k!='coach' else front_h-.19
+  if k in ['wedge','fin','blade']:
+   loop=[(s*W*a,L0),(s*W*Bz,L0+.006),(s*W*(Bz+.018),L1),(s*W*(a+.075),L1+.012)]
+  elif k in ['teardrop','round','quad']:
+   loop=[(s*W*a,L0+.039),(s*W*(a+.106),L0),(s*W*(Bz-.044),L0),(s*W*Bz,L1-.022),(s*W*(Bz-.079),L1+.018),(s*W*(a+.071),L1+.016)]
+  else:
+   loop=[(s*W*a,L0+.017),(s*W*(Bz-.03),L0),(s*W*Bz,L1-.007),(s*W*(a+.031),L1)]
+  sides.append(loop)
+ tess_high('Front_Nose_With_Real_Three_Vents',outer,[hole,*sides],fp,base)
+ for j,Q in enumerate([hole,*sides]):
+  outside=[fp(x,y) for x,y in Q];inside=[fp(x*.986,lerp(base_y,y,.96),-.066) for x,y in Q];n=len(Q)
+  mesh(f'Front_Duct_Deep_Sidewalls_{j}',outside+inside,[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)],CA)
+  patch(f'Front_Duct_Screen_{j}',inside,EC)
+  cn=sum(x for x,y in Q)/n;cy=sum(y for x,y in Q)/n
+  if j==0 and k=='coach':
+   for i,x in enumerate(span(-.324*W,.324*W,13)):
+    flatcurve(f'Coach_Deep_Vertical_Chrome_{i}',[fp(x,base_y-.014,-.051),fp(x,front_h-.083,-.05)],.008,bright)
+  elif j==0 and k=='arc':
+   flatcurve('Arc_Horseshoe_Thin_Metal_Grille',[fp(x,y,.003) for x,y in Q+Q[:1]],.012,bright)
+  else:
+   rangeX=max(x for x,y in Q)-min(x for x,y in Q)
+   for i in range(4):
+    y=cy+(i-1.5)*.021
+    flatcurve('Grille_Blade_%s_%d'%(j,i),[fp(cn-rangeX*.31,y,-.058),fp(cn+rangeX*.31,y,-.058)],.0045,bright if k=='pony' and j==0 else GR)
+ splitter=[fp(W*f,low-.027+(f*f)*.018,.020) for f in span(-.95,.95,13)]
+ yfoil('Hand_Shaped_Front_Carbon_Splitter',splitter+[(x,y,z-.14) for x,y,z in reversed(splitter)],.022,CA)
+ # Eleven front signatures. Their housings and LED paths are distinct.
+ for s in [-1,1]:
+  if k in ['pony','coach','arc']:
+   if k=='coach':zK=.955;xK=.72;shape=[(.57,.94),(.903,.98),(.901,.83),(.571,.79)]
+   elif k=='arc':zK=.97;xK=.76;shape=[(.563,.93),(.876,.926),(.905,.80),(.604,.83)]
+   else:zK=.978;xK=.74;shape=[(.579,.924),(.91,.898),(.886,.76),(.574,.78)]
+   hs=[fp(s*W*x,front_h*y,.004) for x,y in shape]
+   slab('Face_Headlamp_Housing_'+str(s),hs,(0,0,-.025),HG)
+   if k=='pony':
+    for j in range(3):
+     x=(.625+j*.10)*W*s
+     flatcurve('Muscle_Triple_Slash_%d_%s'%(j,s),[fp(x,front_h*.793,.008),fp(x+s*.028,front_h*.878,.008)],.008,LE)
+   elif k=='arc':
+    for j in range(4):
+     x=(.623+j*.061)*W*s
+     flatcurve('Hypercar_Quad_Headlamp_Cell_%d_%s'%(j,s),[fp(x,front_h*.857,.009),fp(x+s*.035,front_h*.857,.009)],.009,LE)
+   else:
+    de=[fp(s*W*.598,front_h*.91,.012),fp(s*W*.864,front_h*.948,.012),fp(s*W*.861,front_h*.845,.012),fp(s*W*.649,front_h*.825,.012)]
+    flatcurve('Tall_Daytime_Light_Bracket_'+str(s),de,.010,LE)
+  else:
+   shape={
+    'concept':[(.60,.874),(.828,.862),(.928,.684),(.83,.68),(.735,.75)],
+    'round':[(.637,.835),(.673,.899),(.816,.878),(.895,.804),(.909,.700),(.855,.641),(.721,.674),(.661,.746)],
+    'blade':[(.601,.886),(.851,.858),(.944,.721),(.859,.675),(.756,.727)],
+    'teardrop':[(.63,.875),(.83,.842),(.935,.622),(.863,.656),(.781,.725)],
+    'fin':[(.566,.877),(.808,.863),(.930,.767),(.878,.722),(.663,.819)],
+    'wedge':[(.603,.875),(.842,.846),(.936,.662),(.814,.603),(.710,.734)],
+    'vent':[(.632,.891),(.876,.856),(.940,.671),(.848,.610),(.723,.767)],
+    'quad':[(.608,.886),(.782,.893),(.925,.779),(.911,.669),(.799,.659),(.740,.752)],
+   }[k]
+   coords=[(x*W,z*L) for x,z in shape]
+   center=(sum(x for x,z in coords)/len(coords),sum(z for x,z in coords)/len(coords))
+   Rw=[]
+   for t in [.32,.68,1]:
+    Rw.append([((x:=lerp(center[0],xx,t))*s,bonnet(x,z:=lerp(center[1],zz,t))+.0055,z)
+      for xx,zz in coords+coords[:1]])
+   panel('Flush_Hood_Headlamp_Tapered_Lens_'+str(s),Rw,HG,True,s<0)
+   edge=[(s*W*x,bonnet(W*x,L*z)+.013,L*z) for x,z in shape]
+   if k=='quad':
+    for ii in range(4):
+     xx=(.684+.062*(ii%2))*W;zz=(.773+.051*(ii//2))*L
+     radial('Argent_Orb_Headlamp_%s_%d'%(s,ii),'y',(s*xx,bonnet(xx,zz)+.014,zz),[(0,.026),(.008,.017)],LE,12,True)
+   elif k=='round':
+    flatcurve('Curved_White_Halo_'+str(s),edge[1:7],.008,LE)
+   elif k in ['wedge','vent']:
+    flatcurve('Swept_White_Headlamp_Y_'+str(s),edge[:3],.006,LE)
+    xx=.811*W;zz=.741*L
+    flatcurve('Forward_Y_Stem_'+str(s),[edge[2],(s*xx,bonnet(xx,zz)+.014,zz)],.006,LE)
+   else:
+    zz=lerp(shape[0][1],shape[-2][1],.30)*L;xx=.745*W
+    flatcurve('Arrow_Headlamp_Daylight_'+str(s),[edge[0],(s*xx,bonnet(xx,zz)+.012,zz),edge[2]],.007,LE)
+ # Tall rear lid, tail signature, cooling outlets and exhaust grouping.
+ def rp(x,y,d=0):return(x,y,-L+(.13 if k=='coach' else .192)*(abs(x)/W)**3-d)
+ rearH=min(H*.79,widthrow(-L)[1])
+ rearTop=[(W*f,rearH-.04*f*f) for f in span(-.906,.906,13)]
+ rearOutside=rearTop+[(W*f,sill-.029+.023*f*f) for f in span(.906,-.906,13)]
+ rearHole=[(-.52*W,sill+.029),(.52*W,sill+.029),(.63*W,min(rearH-.114,sill+.242)),(-.63*W,min(rearH-.114,sill+.242))]
+ tess_high('Rear_Bumper_Diffuser_Open',rearOutside,[rearHole],rp,base)
+ yfoil('Rear_Undertray_and_Diffuser',[rp(x,sill-.018,.023) for x in [-W*.87,-W*.49,W*.49,W*.87]]+[(W*.737,sill-.026,-L+.36),(-W*.737,sill-.026,-L+.36)],.055,CA)
+ patch('Rear_Diffuser_Duct_Black',[rp(x,y,-.032) for x,y in rearHole],EC)
+ box('Rear_Blank_Plate',(0,lerp(sill,rearH,.55),-L-.008),(.272,.083,.014),BOARD,.004)
+ for s in [-1,1]:
+  y=rearH-.064
+  if k in ['pony','coach']:
+   x0=.47 if k=='pony' else .735
+   hp=[rp(s*W*x,y0,.007) for x,y0 in [(.46,y-.11),(.876,y-.11),(.876,y+.015),(.46,y+.017)]]
+   slab('Rear_Tail_Pocket_'+str(s),hp,(0,0,.03),CA)
+   for j in range(3):
+    x=s*W*(x0+.103*j if k=='pony' else x0+.046*j)
+    flatcurve('Signature_Tail_Triple_%s_%d'%(s,j),[rp(x,y-.085,.013),rp(x,y-.015,.013)],.010,TL)
+  elif k in ['round','arc']:
+   flatcurve('Thin_Rear_Continuous_Red_'+str(s),[rp(x*W,y-.015+.023*x*x,.016) for x in [0,.2*s,.4*s,.64*s,.85*s,.89*s]],.009,TL)
+  elif k=='quad':
+   for j in range(2):
+    x=s*W*(.64+.13*j)
+    radial('Argent_Round_Tail_Orb_%s_%d'%(s,j),'z',(x,y-.052,rp(x,y,.011)[2]),[(.009,.042),(-.008,.036)],TL,14,True)
+  else:
+   flatcurve('Tail_LED_Tapered_Chevron_'+str(s),[rp(W*ff*s,y+dy,.018) for ff,dy in [(.40,-.066),(.61,-.025),(.877,0),(.788,-.048)]],.010,TL)
+  if k not in ['coach','round','fin']:
+   for j in range(2 if k in ['pony','quad'] else 1):
+    xx=s*(.11+j*.098 if k=='quad' else W*(.64+.10*j));rad=.053 if k=='quad' else .057
+    zz=rp(xx,sill+.087,.016)[2]
+    radial('Exhaust_Tip_%s_%d'%(s,j),'z',(xx,sill+.101,zz),[(.018,rad),(-.022,rad),(-.035,rad*.76),(.016,rad*.77)],MET,18)
+    radial('Exhaust_Core_%s_%d'%(s,j),'z',(xx,sill+.101,zz),[(0,rad*.744),(.017,rad*.733)],EC,12,True)
+  for j in [0,1]:
+   x=s*W*(.396+j*.167)
+   slab('Rear_Diffuser_Fin_%s_%d'%(s,j),[(x,sill-.048,-L+.025),(x,sill+.082,-L+.006),(x,sill+.041,-L+.41),(x,sill-.048,-L+.38)],(.027,0,0),CA)
+ if k=='fin':
+  slab('Integrated_Longtail_Dorsal_Fin',[(0,H*.85,-.39*L),(0,H*.735,-.62*L),(0,H*.61,-.96*L),(0,H*.55,-.96*L),(0,H*.635,-.56*L)],(.036,0,0),CA)
+ if k in ['concept','round','blade','teardrop','fin','wedge','vent','quad']:
+  wh={'concept':.87,'round':.72,'blade':.62,'teardrop':.59,'fin':.62,'wedge':.75,'vent':.86,'quad':.82}[k]
+  wy=rearH+{'concept':.14,'round':.09,'blade':.13,'teardrop':.09,'fin':.05,'wedge':.13,'vent':.26,'quad':.155}[k]
+  wp=[(W*f*wh,wy+f*f*.039,-L+.105+abs(f)**2*.055) for f in span(-1,1,9)]
+  yfoil('Tailored_Rear_Aero_Spoiler',wp+[(x,y+.031,z+.166-abs(x)*.034) for x,y,z in reversed(wp)],.034,base if k in ['wedge','round','quad'] else CA)
+  for s in [-1,1]:
+   x=s*W*wh*.56
+   slab('Spoiler_Mount_'+str(s),[(x,rearH,-L+.23),(x,wy,-L+.20),(x,wy+.02,-L+.14),(x,rearH,-L+.136)],(.031,0,0),CA)
+ if k in ['pony','vent','teardrop','quad','blade']:
+  n=5 if k=='pony' else 6
+  for i in range(n):
+   zz=L*(.49+i*.037)
+   for s in [-1,1]:
+    xx= W*(.29+(.14 if k=='vent' else 0))*s
+    pts=[]
+    for ww,dz in [(-.071,-.022),(.065,-.020),(.091,.019),(-.051,.029)]:
+     x=xx+ww*s;z=zz+dz
+     pts.append((x,bonnet(x,z)+.004,z))
+    patch('Functional_Style_Hood_Extractors_%d_%s'%(i,s),pts,EC)
+ if k in ['pony','coach','arc']:
+  for s in [-1,1]:
+   xx=W*s*(.47 if k=='coach' else .36)
+   pts=[(xx,bonnet(xx,q*L)+.009,q*L) for q in [.29,.51,.68,.838]]
+   flatcurve('Muscle_Bonnet_Power_Crease_'+str(s),pts,.012 if k=='pony' else .007,hue)
+ yfoil('Low_Visible_Undertray',[(-W*.775,sill-.045,-L+.142),(W*.775,sill-.045,-L+.142),(W*.85,sill-.041,L-.32),(-W*.85,sill-.041,L-.32)],.027,CA)
+ return body
+# Shared right road wheel. Parts are modeled around their axle, not baked textures.
+def model_wheels(name,centers,r):
+ global ACTIVE
+ c=group(name);ACTIVE=c
+ for s,x,z in centers:
+  profile=[(-.145,r*.77),(-.145,r*.89),(-.119,r*.965),(-.078,r*.993),(.080,r*.993),(.123,r*.97),(.145,r*.89),(.145,r*.77)]
+  radial('TireRubber_'+str(s),'x',(x,r,z),profile,RU,30)
+  outer=x+s*.142
+  radial('Forged_Rim_Bead_'+str(s),'x',(outer,r,z),[(-s*.025,r*.738),(0,r*.786),(s*.016,r*.78),(s*.017,r*.746),(-s*.040,r*.727)],RR,30)
+  radial('Brake_Disc_'+str(s),'x',(outer-s*.049,r,z),[(-s*.008,r*.59),(s*.008,r*.59)],MET,24,True)
+  radial('WheelRim_Dark_Hub_'+str(s),'x',(outer,r,z),[(-s*.025,r*.196),(s*.017,r*.149),(s*.020,r*.093)],RR,16,True)
+  for j in range(5):
+   a=j*2*pi/5
+   for k in [-1,1]:
+    p=[]
+    for l,o,d in [(.14,0,.011),(.41,.050*k,.004),(.75,.18*k,.017),(.748,.31*k,.019),(.43,.14*k,.009),(.15,.09*k,.010)]:
+     t=a+o;p.append((outer+s*d,r+l*r*cos(t),z+l*r*sin(t)))
+    slab('Forged_Split_Spoke_'+str(j)+'_'+str(k),p,(-s*.017,0,0),RR)
+  for j in range(5):
+   a=j*2*pi/5
+   radial('Dark_Bolt_'+str(j),'x',(outer+s*.021,r+r*.109*cos(a),z+r*.109*sin(a)),[(0,.009),(s*.006,.008)],RR,6,True)
+ return c
+# Batch duplicated Blender evaluated geometries per material. The editable
+# originals keep separate named pieces. No source game or Three mesh is read.
+def export(filename,coll,wheel=False):
+ global ACTIVE
+ tmp=group('Temporary export')
+ ACTIVE=tmp;batches={}
+ offset=Vector(V((0,.37,0))) if wheel else Vector()
+ dg=bpy.context.evaluated_depsgraph_get()
+ for o in coll.objects:
+  if o.type not in ['MESH','CURVE']:continue
+  ev=o.evaluated_get(dg);g=ev.to_mesh()
+  g.calc_loop_triangles()
+  for tri in g.loop_triangles:
+   pn=g.polygons[tri.polygon_index];mn=pn.material_index
+   if not o.data.materials:continue
+   if mn>=len(o.data.materials):mn=0
+   m=o.data.materials[mn]
+   if not m:continue
+   vv,ff=batches.setdefault(m,(dict(),[]))
+   indices=[]
+   for v in tri.vertices:
+    q=ev.matrix_world@g.vertices[v].co-offset
+    key=tuple(round(n,5) for n in q)
+    if key not in vv:vv[key]=len(vv)
+    indices.append(vv[key])
+   if len(set(indices))==3:ff.append(indices)
+  ev.to_mesh_clear()
+ out=[];t=0
+ for m,(v,f) in batches.items():
+  # convert back to game space since mesh() applies the Blender axis transform
+  ps=[(x,z,-y) for x,y,z in v]
+  ob=mesh(m.name,ps,f,m,m in [RU,RR,GL] or m.name.startswith('Glass_'))
+  if m.name.startswith(('BodyPaint_','PaintFold_')):
+   ob.data.set_sharp_from_angle(angle=math.radians(34))
+   for face in ob.data.polygons:face.use_smooth=True
+  out.append(ob)
+  t+=len(f)
+ bpy.ops.object.select_all(action='DESELECT')
+ for o in out:o.select_set(True)
+ bpy.context.view_layer.objects.active=out[0]
+ bpy.ops.export_scene.gltf(filepath=os.path.join(O,filename),export_format='GLB',use_selection=True,export_yup=True,export_apply=True,
+   export_cameras=False,export_lights=False,export_extras=True,export_normals=True)
+ print('FLEET_ASSET',filename,t,len(out),os.stat(os.path.join(O,filename)).st_size,flush=True)
+ for o in out:bpy.data.objects.remove(o,do_unlink=True)
+ bpy.data.collections.remove(tmp)
+ return t
+models=[]
+for i,data in enumerate(FLEET):
+ c=body_model(i);models.append(c);export('vx_car_%02d.glb'%i,c)
+wheel=model_wheels('Center Axle | Right road wheel',[(1,0,0)],.37);export('vx_wheel_sport.glb',wheel,True)
+wheel.hide_render=True;wheel.hide_viewport=True
+# Editable multi-collection Blender scene and true contact-sheet renders.
+ACTIVE=STUDIO
+floor=mat('Studio Matte Neutral',0x676d77,.0,.79)
+box('Studio seamless floor',(0,-.07,0),(150,.08,150),floor)
+world=bpy.data.worlds.new('Soft Neutral World');world.use_nodes=True
+world.node_tree.nodes.get('Background').inputs[0].default_value=(.26,.28,.31,1)
+world.node_tree.nodes.get('Background').inputs[1].default_value=.58
+scene.world=world
+def aim(o,p):o.rotation_euler=(Vector(V(p))-o.location).to_track_quat('-Z','Y').to_euler()
+def light(name,p,target,power,w,h,color=(1,1,1)):
+ l=bpy.data.lights.new(name,'AREA');l.energy=power;l.shape='RECTANGLE';l.size=w;l.size_y=h;l.color=color
+ o=bpy.data.objects.new(name,l);STUDIO.objects.link(o);o.location=V(p);aim(o,target)
+light('Softbox key',(-4.8,5.6,3.9),(0,.25,0),660,5.4,4.1,(1,.95,.89))
+light('Studio fill',(5,3.8,1.2),(0,.32,0),440,4.8,3.3,(.87,.94,1))
+light('Rear silhouette kicker',(-2.5,4.1,-4.5),(0,.39,0),395,4,2.4,(.94,.98,1))
+camData=bpy.data.cameras.new('Comparable Fleet Front 3-Quarter')
+cam=bpy.data.objects.new('Comparable Fleet Front 3-Quarter',camData);STUDIO.objects.link(cam);scene.camera=cam
+camData.lens=53
+scene.render.engine='CYCLES';scene.cycles.samples=13;scene.cycles.use_denoising=False
+scene.render.resolution_x=650;scene.render.resolution_y=390;scene.render.resolution_percentage=100
+scene.render.image_settings.file_format='PNG';scene.view_settings.view_transform='AgX';scene.view_settings.exposure=-.20
+scene.render.threads_mode='FIXED';scene.render.threads=min(8,os.cpu_count() or 4)
+def visible(i):
+ for j,c in enumerate(models):c.hide_render=j!=i;c.hide_viewport=j!=i
+def view(i):
+ name,k,wb,length,wide,H,hood,r,painthex=FLEET[i]
+ l=length/4.57
+ cam.location=V((6.50*l,2.45+(H-1.18)*.8,7.35*l));aim(cam,(0,H*.50,0))
+visible(0);view(0)
+bpy.ops.object.select_all(action='DESELECT')
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(O,'Velocity_X_Fleet_00_10.blend'))
+if os.environ.get('VX_NO_RENDER')!='1':
+ for i,(name,k,wb,length,wide,H,hood,r,painthex) in enumerate(FLEET):
+  visible(i);view(i)
+  x=.98 if i==0 else wide*.5-.135
+  tires=model_wheels('Temporary preview wheel placement',[(s,s*x,f*wb*.5+(.09 if i==0 else 0)) for s in [-1,1] for f in [-1,1]],r)
+  scene.render.filepath=os.path.join(O,f'vx_front_{i:02d}.png')
+  bpy.ops.render.render(write_still=True)
+  for o in list(tires.objects):bpy.data.objects.remove(o,do_unlink=True)
+  bpy.data.collections.remove(tires)
+

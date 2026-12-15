@@ -124,11 +124,11 @@ export function mountainField(track) {
   return { height, cx, cz, radius, cold, seed };
 }
 
-export function mountainMesh(scene, track, quality) {
+export function mountainMesh(scene, track, quality, cellsOverride = null) {
   const f = mountainField(track);
   // Preserve the corridor's sampling density even on Very Low; saves more
   // geometry by not drawing the overlapping distant annulus (see nature.js).
-  const cells = [78, 88, 102, 116, 132][quality] || 102;
+  const cells = cellsOverride ?? ([78, 88, 102, 116, 132][quality] || 102);
   const geo = new T.PlaneGeometry(f.radius * 2, f.radius * 2, cells, cells);
   geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position,
@@ -207,4 +207,32 @@ export function mountainMesh(scene, track, quality) {
   terrain.name =
     track.id === 6 ? "Himalayan granite slopes" : "Alpine foothills";
   scene.add(terrain);
+}
+
+export function mountainBlenderMesh(scene, track, quality = 3) {
+  const name = track.id === 6 ? "himalaya" : "alpine";
+  const key = "vx_mountain_" + name;
+  const model =
+    quality <= 1
+      ? art[key + "_low"] || art[key]
+      : art[key] || art[key + "_low"];
+  let baked;
+  model?.traverse((node) => {
+    if (
+      node.isMesh &&
+      node.geometry?.getAttribute("normal") &&
+      node.geometry?.getAttribute("color")
+    )
+      baked = node;
+  });
+  if (!baked) return false;
+  const geometry = baked.geometry.clone().applyMatrix4(baked.matrixWorld);
+  const material = baked.material.clone();
+  material.roughness = 0.98;
+  material.envMapIntensity = 0.35;
+  const terrain = new T.Mesh(geometry, material);
+  terrain.name = "Blender " + name + " mountain";
+  terrain.receiveShadow = true;
+  scene.add(terrain);
+  return true;
 }

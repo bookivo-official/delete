@@ -1,6 +1,6 @@
 import * as T from "three";
 import { car } from "./car.js";
-import { BLENDER_APEX_ID } from "./fleet.js";
+import { art, fleetModels } from "./assets.js";
 import { studio, environment } from "./world.js";
 import { mix, clamp } from "./track.js";
 import { tireSmoke } from "./smoke.js";
@@ -54,7 +54,7 @@ function release(o) {
   gs.forEach((g) => g.dispose());
   mats.forEach((m) => {
     if (!m.map?.userData.shared) m.map?.dispose();
-    m.normalMap?.dispose();
+    if (!m.normalMap?.userData.shared) m.normalMap?.dispose();
     m.dispose();
   });
   o.removeFromParent();
@@ -71,12 +71,13 @@ export function resize(s) {
 }
 export function showroom(i, p) {
   room ??= studio();
-  let key = i + JSON.stringify(p.styles[i]);
+  const available = fleetModels(i).map((key) => !!art[key]);
+  let key = i + JSON.stringify(p.styles[i]) + available.join("-");
   if (showroomKey === key) return;
   showroomKey = key;
   // The Apex uses a neutral display setup so the large upright haze planes
   // cannot overlap and obscure the artist-authored orange body.
-  const cleanPaintView = i === BLENDER_APEX_ID;
+  const cleanPaintView = available[0];
   for (const pane of room.userData.studioHaze) pane.visible = !cleanPaintView;
   room.userData.garageRim.color.setHex(cleanPaintView ? 0xeaf0ff : 0x59caff);
   room.userData.garageRim.intensity = cleanPaintView ? 0.85 : 2.3;
@@ -152,6 +153,7 @@ export function grid(r, p) {
     world.scene.add(m.root);
     return m;
   });
+  if (import.meta.env.DEV) window.vxRaceModels = models.map((m) => m.root);
   ghost = null;
   if (r.ghost?.length) {
     ghost = car(r.me.id, p.styles[r.me.id]).root;

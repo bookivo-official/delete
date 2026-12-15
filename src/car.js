@@ -100,7 +100,7 @@ function bakeParts(root, keep = [], flat = false) {
     );
 }
 import { BLENDER_APEX_ID, fleet, tall, formula } from "./fleet.js";
-import { art } from "./assets.js";
+import { art, fleetModels } from "./assets.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 const sides = [-1, 1],
   V = T.Vector3;
@@ -1085,16 +1085,18 @@ export function car(id, style = {}, cheap = false, low = false) {
     accent: metal(id === 12 ? 0xffae00 : id === 13 ? 0x00ffd8 : 0xe6edf9),
     rim: [metal(0x636771, 0.88, 0.26), dark, metal(0xf5af44)][style.wheel || 0],
   };
-  if (!id && art.concept && !cheap) concept(body, m, style);
-  else if (id === 8)
+  if (id === 13 && (style.paint == null || style.paint === fleet[id][12]))
+    m.paint.color.setHex(0x20262b);
+  const [blenderBody, blenderWheel] = fleetModels(id).map((key) => art[key]),
+    apex = id === BLENDER_APEX_ID,
+    fittedBlender =
+      blenderBody &&
+      mountBlenderSolstice(body, blenderBody, m, style, { apex, length: l });
+  if (fittedBlender) {
+    root.userData.art = "Blender";
+  } else if (!id && art.concept && !cheap) concept(body, m, style);
+  else if (id === 8 || apex) {
     referenceSolstice(body, fleet[id], m, style, !cheap && !low);
-  else if (id === BLENDER_APEX_ID) {
-    if (
-      cheap ||
-      !art.solstice_blender ||
-      !mountBlenderSolstice(body, art.solstice_blender, m, style)
-    )
-      referenceSolstice(body, fleet[id], m, style, !cheap && !low);
   } else if (id === 13)
     referenceFormula(body, [wb, l, w, H, nose, r], m, style, cheap, low);
   else if (id === 18)
@@ -1171,11 +1173,9 @@ export function car(id, style = {}, cheap = false, low = false) {
         (f * wb) / 2 + (id === 0 ? 0.09 : 0),
       );
       if (
-        id !== BLENDER_APEX_ID ||
-        cheap ||
-        style.rim ||
-        !art.solstice_tire ||
-        !mountBlenderWheel(o, art.solstice_tire, s, m, style)
+        !blenderWheel ||
+        (apex && style.rim) ||
+        !mountBlenderWheel(o, blenderWheel, s, m, style, { apex, radius: r })
       )
         powertrain(
           o,
@@ -1197,7 +1197,7 @@ export function car(id, style = {}, cheap = false, low = false) {
           pivot.position.z,
         );
     }
-  if (id === 13) formulaTireLettering(wheels, r, cheap, low);
+  if (id === 13 && !blenderWheel) formulaTireLettering(wheels, r, cheap, low);
   let shadow = pool(root, 0, w * 2.15, l * 1.61, 0.96);
   if (!cheap) pool(root, 0, w * 1.61, l * 1.34, 1, 0.018);
   if (style.glow)

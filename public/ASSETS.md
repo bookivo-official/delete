@@ -4,7 +4,7 @@
 
 [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The modified concept.glb is distributed under CC BY 4.0. We flattened the hierarchy, simplified geometry, removed the original textures, plate and steering emblem, retained one wheel assembly and applied new materials in Three.js. No right to trademarks or endorsements is implied. See tools/prepare.py.
 
-Vortex uses the imported body. The other 24 use custom mesh sections across shared sports, saloon, utility and single-seat designs. The standard road wheels use the imported assembly. Open-wheel, alternate and economy rival wheels use local geometry. Models are fictional design substitutes. Some share substantial bodywork, especially the three single-seaters. The reference images are excluded from the distribution.
+All 26 vehicles now ship original Blender body geometry and original Blender wheel meshes in their default configurations. The 25 new bodies are `vx_car_00.glb` through `vx_car_24.glb`, using `vx_wheel_sport.glb`, `vx_wheel_formula.glb`, `vx_wheel_utility.glb` and `vx_wheel_luxury.glb`. Slot 26 retains its separate Apex assets. The earlier in-game meshes remain graceful fallbacks if an asset cannot load; Apex's custom alternate rims retain their existing custom geometry. Models are fictional design substitutes with no official badges; the reference images are excluded.
 
 |Brief slot|Design reference only|In-game name|Class|Engine|Drive|Mass kg|
 |---|---|---|---|---|---|---|
@@ -41,9 +41,9 @@ Vortex uses the imported body. The other 24 use custom mesh sections across shar
 - [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda supplies studio.hdr for reflections. [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest supplies sky.webp.
 - [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel supplies color and OpenGL normals for paved surfaces. [Gravel Road](https://polyhaven.com/a/gravel_road) and [Sparse Grass](https://polyhaven.com/a/sparse_grass) by Amal Kumar supply surface colors.
 - [Rock Face 03](https://polyhaven.com/a/rock_face_03) by Dario Barresi and Rico Cilliers supplies the ridge map. [Rock 07](https://polyhaven.com/a/rock_07) by Jenelle van Heerden supplies the boulder mesh and texture.
-- [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) bark, [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) twig atlas and [Fern 02](https://polyhaven.com/a/fern_02) mesh and color by Rob Tuytel and Rico Cilliers. Tree crowns are assembled in code.
+- [Pine Tree 01](https://polyhaven.com/a/pine_tree_01) bark, [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) twig atlas and [Fern 02](https://polyhaven.com/a/fern_02) mesh and color by Rob Tuytel and Rico Cilliers. Photo crowns remain as distant forest impostors.
 
-All routes are local splines. Alpine Highway and Himalayan Expedition use ridge terrain, trees, ferns and rock scans. Desert Canyon uses rock scans and ridges. Vice Coast City combines ridges with procedural sea, palms and buildings. Formula International uses local pit structures and track markings. Midnight Neon City and the bonus Midnight Industrial use local building geometry, signage and window patterns.
+All routes are local splines. Alpine Highway and Himalayan Expedition use Blender-sculpted erosion ridges in full and simplified forms (`vx_mountain_*.glb`), plus original fir, pine, spruce, larch, birch, aspen and cedar models (`vx_forest.glb`). The pack also supplies the modeled coastal palm on Vice Coast. Forest images, ferns and rock scans remain in use where appropriate. Desert Canyon uses rock scans and ridges. Vice Coast City combines ridges with procedural sea, palms and buildings. Formula International uses local pit structures and track markings. Midnight Neon City and the bonus Midnight Industrial use local building geometry, signage and window patterns.
 
 ## Audio collection
 

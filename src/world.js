@@ -1,3 +1,4 @@
+import { blenderTree } from "./nature.js";
 import { art } from "./assets.js";
 import { terrain, facilities } from "./nature.js";
 import { climate } from "./climate.js";
@@ -387,6 +388,7 @@ export function environment(t, settings, options) {
       (v) => (pos.x - v.x) ** 2 + (pos.z - v.z) ** 2 < (radius + 10) ** 2,
     );
   }
+  const palm = id === 3 && settings.Vegetation ? blenderTree(7, q < 2) : null;
   const palmTrunk = new T.CylinderGeometry(0.16, 0.31, 1, 9);
   let cube = new T.BoxGeometry(),
     frond = palmFrond(),
@@ -577,10 +579,24 @@ export function environment(t, settings, options) {
             );
         }
         if (id === 3 && i % 4 === 0 && side === 1) {
-          add(palmTrunk, trunk, pos(12, 2), 1, 13, 1);
-          for (let j = 0; j < 9; j++) {
-            let tip = pos(12, 8.45);
-            add(frond, pine, tip, 1, 1, 1, j * 2.4 + i, 0.18 - (j % 3) * 0.21);
+          if (palm) {
+            const high = 7.8 + rand * 2.7;
+            add(...palm, pos(12, -0.44), high, high, high, i * 0.83);
+          } else {
+            add(palmTrunk, trunk, pos(12, 2), 1, 13, 1);
+            for (let j = 0; j < 9; j++) {
+              let tip = pos(12, 8.45);
+              add(
+                frond,
+                pine,
+                tip,
+                1,
+                1,
+                1,
+                j * 2.4 + i,
+                0.18 - (j % 3) * 0.21,
+              );
+            }
           }
         }
       }

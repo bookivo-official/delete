@@ -161,6 +161,14 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
       [165, 245, 355, 475, 630][q] * (settings.Distance ? 1 : 0.68),
     );
     for (const chunk of scene.userData.clusters || []) {
+      const tree = chunk.userData.treeBand;
+      if (tree) {
+        const range = tree.center.distanceTo(camera.position);
+        const full = q >= 2 && range < [0, 0, 39, 43, 50][q];
+        const phase = full ? 0 : range < [42, 48, 58, 70, 84][q] ? 1 : 2;
+        chunk.visible = range < distance && phase === tree.phase;
+        continue;
+      }
       const { center, radius } = chunk.boundingSphere;
       const d = center.distanceTo(camera.position) - radius;
       const near = d < [25, 38, 59, 90, 120][q];

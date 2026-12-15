@@ -1,6 +1,6 @@
 import { createForest } from "./forest.js";
 import { photoCrown, vergeGeometry } from "./valley.js";
-import { mountainMesh } from "./mountain.js";
+import { mountainBlenderMesh, mountainMesh } from "./mountain.js";
 import * as T from "three";
 import { mesh, box, metal, basic } from "./car.js";
 import { art } from "./assets.js";
@@ -217,6 +217,20 @@ function stamp(scene, geo, mat, rows, shadows = true) {
   scene.add(inst);
   return inst;
 }
+// Blender graphs contain named, vertex-colored trees with their origin
+// at ground level. Clone geometry per course so scene teardown is safe.
+export function blenderTree(i, low) {
+  const node = art.vx_forest?.getObjectByName(
+    "Tree_" + i + (low ? "_LOD" : ""),
+  );
+  if (!node?.isMesh || !node.geometry.attributes.color) return null;
+  const geo = node.geometry.clone();
+  geo.computeBoundingBox();
+  const h = geo.boundingBox.max.y - geo.boundingBox.min.y;
+  if (!Number.isFinite(h) || h < 0.001) return null;
+  geo.scale(1 / h, 1 / h, 1 / h);
+  return [geo, new T.MeshLambertMaterial({ vertexColors: true })];
+}
 function scanned(name) {
   let a = art[name]?.children.find((o) => o.isMesh);
   if (!a) return null;
@@ -248,7 +262,8 @@ export function terrain(scene, t, q, settings) {
   if (desert || t.id === 3 || (alpine && !(alpineTerrain && alpineBackdrop)))
     horizon(scene, t, settings.Terrain ? q : 0);
   if (!alpine && !desert) return;
-  if (alpineTerrain) mountainMesh(scene, t, q);
+  if (alpineTerrain && !mountainBlenderMesh(scene, t, q))
+    mountainMesh(scene, t, q);
   const mixed = alpine && art.mixedforest;
   const variants = mixed ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3];
   const density = settings.Vegetation ? (q < 1 ? 1 : 2 + q) : 0;
@@ -334,6 +349,10 @@ export function terrain(scene, t, q, settings) {
   };
   let safe = (p, d) =>
     !centers.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < (10 + d) ** 2);
+  const treeArt = variants.map((i) => [
+    blenderTree(i, false),
+    blenderTree(i, true),
+  ]);
   for (let chunk = 0; chunk < t.len; chunk += 140) {
     let trees = crowns.map(() => []),
       tufts = [],
@@ -433,6 +452,43 @@ export function terrain(scene, t, q, settings) {
     if (fern) stamp(scene, ...fern, plants, false);
     stamp(scene, trunk, wood, logs);
     if (verge) stamp(scene, grassShape, verge, tufts, false);
+    // Approximately one tree on each side ~every twenty-four metres is
+    // changed to a solid model. Original stand density and the featured
+    // wildlife's immediate stems remain untouched; never draw whole hills
+    // of triangle-heavy tree meshes when their photo cards suffice.
+    const highlights = new Map();
+    for (const [kind, rows] of trees.entries()) {
+      if (treeArt[kind].some((mesh) => !mesh)) continue;
+      for (const row of rows) {
+        const { s, side, offset } = row[6];
+        if (offset < (s < 123 ? 19.5 : 13) || offset > 24) continue;
+        const cell = Math.floor(s / 24) * 2 + (side > 0 ? 1 : 0);
+        const before = highlights.get(cell);
+        const priority = offset + 1.3 * Math.sin(s * 0.93);
+        if (!before || priority < before.priority)
+          highlights.set(cell, { priority, row, kind });
+      }
+    }
+    const selected = new Set([...highlights.values()].map(({ row }) => row));
+    for (const { row, kind } of highlights.values()) {
+      const [, sx, sy, sz, yaw] = row;
+      const size = [row[0], sx, sy, sz, yaw];
+      const mid = stamp(scene, ...treeArt[kind][1], [size], false);
+      const far = stamp(scene, ...distant[kind], [row], false);
+      const full =
+        q >= 2 ? stamp(scene, ...treeArt[kind][0], [size], false) : null;
+      const center = row[0];
+      mid.name = "Blender forest LOD " + kind;
+      far.name = "Forest distant card " + kind;
+      mid.userData.treeBand = { center, phase: 1 };
+      far.userData.treeBand = { center, phase: 2 };
+      if (full) {
+        full.name = "Blender forest near " + kind;
+        full.userData.treeBand = { center, phase: 0 };
+      }
+    }
+    for (let i = 0; i < trees.length; i++)
+      trees[i] = trees[i].filter((row) => !selected.has(row));
     trees.forEach((rows, i) => {
       if (!rows.length) return;
       const near = stamp(scene, leaves[i], crowns[i], rows, q >= 2);
