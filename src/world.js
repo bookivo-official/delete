@@ -616,10 +616,24 @@ export function environment(t, settings, options) {
     list.forEach((m, i) => inst.setMatrixAt(i, m));
     scene.add(inst);
   }
+  const updateClimate = climate(
+    scene,
+    dome,
+    t,
+    settings,
+    options,
+    roadMat,
+    lamps,
+    windows,
+  );
   return {
     scene,
     dome,
-    update: climate(scene, dome, t, settings, options, roadMat, lamps, windows),
+    update(camera, race, dt) {
+      const light = updateClimate(camera, race, dt);
+      scene.userData.animateForest?.(camera, dt);
+      return light;
+    },
   };
 }
 

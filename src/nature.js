@@ -1,3 +1,4 @@
+import { createForest } from "./forest.js";
 import { photoCrown, vergeGeometry } from "./valley.js";
 import { mountainMesh } from "./mountain.js";
 import * as T from "three";
@@ -247,6 +248,7 @@ export function terrain(scene, t, q, settings) {
   const mixed = alpine && art.mixedforest;
   const variants = mixed ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3];
   const density = settings.Vegetation ? (q < 1 ? 1 : 2 + q) : 0;
+  const forestTrees = [];
   let trunk = new T.CylinderGeometry(0.006, 0.021, 1, 6).translate(0, 0.46, 0),
     wood = new T.MeshLambertMaterial({
       color: 0x997e60,
@@ -373,7 +375,8 @@ export function terrain(scene, t, q, settings) {
           plants.push([slopePoint(n, s, 10.9, -0.015), 1.6, 0.95, 1.6, n]);
         for (let j = 0; j < density; j++) {
           let offset = x + j * (15.7 / Math.max(3, density - 1)),
-            p = slopePoint(n + rand(j) * 4, s, offset, 0.15),
+            at = n + rand(j) * 4,
+            p = slopePoint(at, s, offset, 0.15),
             h =
               (6.5 + rand(j + 8) * 14) *
               (0.86 + 0.14 * Math.cos(n * 0.041 + s));
@@ -399,6 +402,15 @@ export function terrain(scene, t, q, settings) {
             rand(j + 9) * 6,
           ];
           if (!hasPhoto(kind)) logs.push(row);
+          if (offset < 26)
+            forestTrees.push({
+              p,
+              s: at,
+              side: s,
+              offset,
+              height: specimen,
+              kind,
+            });
           trees[kind].push([
             ...row,
             hasPhoto(kind)
@@ -426,6 +438,13 @@ export function terrain(scene, t, q, settings) {
       near.receiveShadow = false;
     });
   }
+  if (alpine && forestTrees.length)
+    scene.userData.animateForest = createForest(
+      scene,
+      t,
+      forestTrees,
+      settings,
+    );
 }
 export function facilities(
   scene,
