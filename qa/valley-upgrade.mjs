@@ -14,7 +14,7 @@ await mkdir("shots", { recursive: true });
 const url = process.env.VX_URL || "http://127.0.0.1:4173/";
 const errors = [];
 try {
-  const p = await browser.newPage({ viewport: { width: 1100, height: 680 } });
+  const p = await browser.newPage({ viewport: { width: 900, height: 530 } });
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => {
     if (m.type() === "error" || /using fallback/i.test(m.text()))
@@ -22,6 +22,19 @@ try {
   });
   p.on("response", (r) => {
     if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`);
+  });
+  await p.addInitScript(() => {
+    let queue = [],
+      now = 0;
+    requestAnimationFrame = (cb) => queue.push(cb);
+    window.vxFrame = (n = 1, dt = 65) => {
+      for (let i = 0; i < n; i++) {
+        let q = queue;
+        queue = [];
+        now += dt;
+        for (const f of q) f(now);
+      }
+    };
   });
   await p.goto(url);
   const act = async (action) => {
@@ -49,8 +62,9 @@ try {
     await act("Home");
     await act("Play");
     await ready("#hud");
-    await p.waitForTimeout(800);
+    await p.evaluate(() => vxFrame(2));
     await p.keyboard.down("w");
+    await p.evaluate(() => vxFrame(6, 250));
     await p.waitForFunction(
       () =>
         Number(
@@ -71,7 +85,8 @@ try {
     assert.ok(pixels.width > 0 && pixels.height > 0);
     await p.screenshot({
       path: `shots/track-${track}-quality-${quality}.jpg`,
-      quality: 88,
+      quality: 90,
+      timeout: 85000,
     });
     await p.keyboard.press("c");
     await p.waitForTimeout(250);

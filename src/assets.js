@@ -45,12 +45,14 @@ export async function prepare(id, progress) {
     list.push(
       "alps.webp",
       "conifers.webp",
+      "mixedforest.webp",
       "fern_02.glb",
       "fern_02.webp",
       "fir_tree_01.webp",
       "bark.webp",
       "gravel_roadDiffuse.webp",
     );
+  if (id === 6) list.push("himalaya.webp");
   let n = 0;
   progress(0, "Preparing graphics");
   await Promise.all(

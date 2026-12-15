@@ -60,3 +60,6 @@ Use [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets) for glTF refer
 
 - `alps.webp`: original AI-generated distant alpine panorama; nearby track scenery uses existing 3D assets.
 - `conifers.webp`: original AI-generated, alpha-matted evergreen texture atlas.
+
+- `mixedforest.webp`: original AI-generated and alpha-matted silver birch, aspen and deodar cedar photo textures.
+- `himalaya.webp`: original AI-generated Himalayan skyline behind real-time 3D foothills.

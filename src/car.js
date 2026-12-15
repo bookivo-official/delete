@@ -148,7 +148,9 @@ function powertrain(
   style,
   cheap,
   open,
-  { silver, rubber, rim, dark, red },
+  offroad,
+  detail,
+  { silver, rubber, rim, dark, red, graphite },
 ) {
   let k = r / 0.38,
     oWidth = open ? 0.39 : 0.29;
@@ -175,7 +177,56 @@ function powertrain(
       mesh(o, g, m).rotation.y = s < 0 ? Math.PI : 0;
     }
   } else {
-    rotor(r * 0.97, oWidth, 0, rubber);
+    // A rounded shoulder puts a curved highlight on the tire instead of a
+    // razor-straight cylinder edge, without changing its effective radius.
+    if (!detail) rotor(r * 0.97, oWidth, 0, rubber);
+    else {
+      const half = oWidth / 2;
+      const shape = [
+        [r * 0.79, -half],
+        [r * 0.89, -half],
+        [r * 0.94, -half * 0.9],
+        [r * 0.97, -half * 0.72],
+        [r * 0.97, half * 0.72],
+        [r * 0.94, half * 0.9],
+        [r * 0.89, half],
+        [r * 0.79, half],
+      ];
+      mesh(
+        o,
+        new T.LatheGeometry(
+          shape.map(([x, y]) => new T.Vector2(x, y)),
+          40,
+        ),
+        rubber,
+      ).rotation.z = Math.PI / 2;
+      const groove = offroad ? 0.013 : 0.006;
+      if (!offroad) {
+        for (const x of [-0.54, -0.2, 0.2, 0.54])
+          mesh(
+            o,
+            new T.TorusGeometry(r * 0.97, groove, 4, 40),
+            graphite,
+            x * half,
+          ).rotation.y = Math.PI / 2;
+      } else {
+        for (let j = 0; j < 26; j++) {
+          const a = (j * Math.PI) / 13;
+          const tread = box(
+            o,
+            rubber,
+            (j % 2 ? -1 : 1) * half * 0.4,
+            Math.cos(a) * r * 0.977,
+            Math.sin(a) * r * 0.977,
+            half * 0.96,
+            0.015,
+            r * 0.127,
+          );
+          tread.rotation.x = a;
+          tread.rotation.y = j % 2 ? 0.16 : -0.16;
+        }
+      }
+    }
     rotor(r * 0.77, 0.014, oWidth / 2, rim);
     rotor(r * 0.7, 0.016, oWidth / 2 + 0.006, dark);
     rotor(r * 0.54, 0.018, oWidth / 2 + 0.012, silver);
@@ -193,6 +244,25 @@ function powertrain(
         r * 0.7,
         0.028,
       ).rotation.x = a + 0.17;
+    }
+    if (detail) {
+      mesh(
+        o,
+        new T.TorusGeometry(r * 0.753, 0.008, 5, 40),
+        silver,
+        s * (oWidth / 2 + 0.017),
+      ).rotation.y = Math.PI / 2;
+      for (let i = 0; i < 5; i++) {
+        const a = (i * Math.PI * 2) / 5;
+        mesh(
+          o,
+          new T.CylinderGeometry(0.011, 0.011, 0.009, 6),
+          silver,
+          s * (oWidth / 2 + 0.036),
+          Math.cos(a) * r * 0.112,
+          Math.sin(a) * r * 0.112,
+        ).rotation.z = Math.PI / 2;
+      }
     }
     if (!cheap) {
       piece(o, red, s * (oWidth / 2 + 0.026), 0.02, 0.16, 0.022, 0.15, 0.06);
@@ -365,7 +435,7 @@ function singleSeater(g, i, m, style) {
       0.043,
     );
 }
-function shell(g, id, m, style, cheap) {
+function shell(g, id, m, style, cheap, detail) {
   const [wb, len, width, H, nose, back, glassEnd, r] = fleet[id],
     w = width / 2,
     L = len / 2,
@@ -375,7 +445,8 @@ function shell(g, id, m, style, cheap) {
     high = truck || lux,
     boxy = [17, 18, 19].includes(id),
     wedge = [8, 9, 14, 15, 7].includes(id);
-  const { paint, dark, glass, silver, led, tail, accent } = m;
+  const { paint, dark, glass, silver, led, tail, accent, graphite, reflector } =
+    m;
   let floor = truck ? 0.25 : lux ? 0.18 : 0.128,
     waist = high ? H * 0.596 : classic ? 0.855 : 0.824,
     rear = high ? waist + 0.066 : classic ? 0.92 : 0.875,
@@ -783,7 +854,7 @@ function shell(g, id, m, style, cheap) {
       let x = s * ((id === 10 ? 0.11 : rr * 0.726) - j * 0.15);
       mesh(
         g,
-        new T.CylinderGeometry(0.07, 0.075, 0.196, 20),
+        new T.CylinderGeometry(0.066, 0.071, 0.185, cheap ? 12 : 24),
         silver,
         x,
         floor + 0.115,
@@ -795,8 +866,62 @@ function shell(g, id, m, style, cheap) {
         dark,
         x,
         floor + 0.115,
-        -L - 0.132,
+        detail ? -L - 0.126 : -L - 0.132,
       ).rotation.y = Math.PI;
+      if (detail) {
+        mesh(
+          g,
+          new T.TorusGeometry(0.059, 0.008, 6, 24),
+          silver,
+          x,
+          floor + 0.115,
+          -L - 0.133,
+        );
+        mesh(
+          g,
+          new T.RingGeometry(0.049, 0.057, 24),
+          graphite,
+          x,
+          floor + 0.115,
+          -L - 0.134,
+        ).rotation.y = Math.PI;
+      }
+    }
+    if (detail) {
+      const x = s * rr * 0.79;
+      piece(
+        g,
+        graphite,
+        x,
+        floor + 0.234,
+        -L - 0.048,
+        0.174,
+        0.037,
+        0.025,
+        0.012,
+      );
+      piece(
+        g,
+        reflector,
+        x,
+        floor + 0.234,
+        -L - 0.064,
+        0.142,
+        0.016,
+        0.012,
+        0.005,
+      );
+      for (let j = 0; j < 3; j++)
+        box(
+          g,
+          graphite,
+          s * (0.19 + j * 0.166),
+          floor + 0.084,
+          -L - 0.146,
+          0.017,
+          0.068,
+          0.078,
+        ).rotation.x = -0.18;
     }
   }
   let gw = high ? 0.753 : id === 6 ? 0.42 : 0.74,
@@ -824,6 +949,48 @@ function shell(g, id, m, style, cheap) {
         gh * 0.89,
         0.014,
       );
+  if (detail && !high) {
+    // Fine horizontal grille bars ride over the recessed opening; the
+    // wedge nose also gets separate brake-duct inserts and slats.
+    for (const k of [-0.23, 0, 0.23]) {
+      box(
+        g,
+        graphite,
+        0,
+        floor + gh * (0.5 + k) + 0.052,
+        L + 0.07,
+        gw * 0.82,
+        0.009,
+        0.015,
+      );
+    }
+    if (wedge)
+      for (const side of sides) {
+        const ductX = side * w * 0.6;
+        piece(
+          g,
+          dark,
+          ductX,
+          floor + 0.126,
+          L + 0.012,
+          0.235,
+          0.109,
+          0.062,
+          0.025,
+        );
+        for (const dy of [-0.023, 0.014])
+          box(
+            g,
+            graphite,
+            ductX,
+            floor + 0.126 + dy,
+            L + 0.046,
+            0.186,
+            0.008,
+            0.014,
+          );
+      }
+  }
   piece(g, dark, 0, floor, L - 0.037, w * 1.805, 0.048, 0.256);
   piece(
     g,
@@ -893,6 +1060,8 @@ export function car(id, style = {}, cheap = false, low = false) {
         }),
     silver,
     dark,
+    graphite: metal(0x292f36, 0.3, 0.53),
+    reflector: metal(0x8c0c16, 0.2, 0.36),
     led,
     tail,
     rubber,
@@ -903,7 +1072,7 @@ export function car(id, style = {}, cheap = false, low = false) {
   };
   if (!id && art.concept && !cheap) concept(body, m, style);
   else if (open) singleSeater(body, id, m, style);
-  else shell(body, id, m, style, cheap);
+  else shell(body, id, m, style, cheap, !cheap && !low);
   const wing = new T.Group();
   if (style.wing && !open) {
     for (let s of sides) box(wing, dark, s * 0.57, 0, 0, 0.042, 0.245, 0.092);
@@ -965,7 +1134,7 @@ export function car(id, style = {}, cheap = false, low = false) {
         r,
         (f * wb) / 2 + (id === 0 ? 0.09 : 0),
       );
-      powertrain(o, s, r, style, cheap, open, m);
+      powertrain(o, s, r, style, cheap, open, tall(id), !cheap && !low, m);
       wheels.push({ pivot, o, f, r, s });
       if (!cheap)
         pool(root, 0, 0.84, 1.58, 0.977, 0.019).position.set(

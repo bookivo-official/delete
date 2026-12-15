@@ -1,7 +1,8 @@
 import * as T from "three";
-import { car, mesh, basic } from "./car.js";
+import { car } from "./car.js";
 import { studio, environment } from "./world.js";
 import { mix, clamp } from "./track.js";
+import { tireSmoke } from "./smoke.js";
 const canvas = document.querySelector("canvas");
 let renderer = new T.WebGLRenderer({
     canvas,
@@ -118,7 +119,7 @@ export function clearRace() {
     release(world.scene);
     world = null;
     models = [];
-    fx = [];
+    fx = null;
     ghost = null;
   }
 }
@@ -173,15 +174,7 @@ export function grid(r, p) {
   marks.count = 0;
   world.scene.add(marks);
   world.marks = marks;
-  fx = Array.from({ length: 48 }, () => {
-    let o = mesh(
-      world.scene,
-      new T.IcosahedronGeometry(1, 0),
-      new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
-    );
-    o.visible = false;
-    return o;
-  });
+  fx = tireSmoke(world.scene);
 }
 export function draw(dt, page, p, r, lights) {
   clock += dt;
@@ -369,38 +362,8 @@ export function draw(dt, page, p, r, lights) {
     prior = me.s;
   }
   if (!r.drifting) prior = me.s;
-  if (
-    dt &&
-    p.settings.Particles &&
-    (me.dirt ||
-      (r.options.Weather >= 2 && r.options.Weather <= 3 && me.v > 8) ||
-      r.drifting ||
-      me.boost ||
-      r.impact > 0 ||
-      Math.abs(me.x) > 7.6)
-  ) {
-    let o = fx.find((o, i) => !o.visible && i < 8 + 12 * p.settings.Quality);
-    if (o) {
-      o.visible = true;
-      o.life = 0.54;
-      o.position.copy(
-        t.world(me.s - 2.2, me.x + (Math.random() > 0.5 ? 1 : -1) * 0.82, 0.38),
-      );
-      o.material.color.setHex(
-        me.boost ? 0x06ddff : r.impact > 0 ? 0xff9e15 : 0xcbd4dc,
-      );
-      o.small = me.boost || r.impact > 0;
-    }
-  }
-  for (let o of fx)
-    if (o.visible) {
-      o.life -= dt;
-      o.position.y += dt;
-      o.scale.setScalar(o.small ? 0.1 : 0.65 - o.life);
-      o.material.opacity = o.life;
-      o.visible = o.life > 0;
-    }
   world.auto = world.update(cam, r, dt);
+  fx(dt, p.settings, r, models[0], cam);
   renderer.render(world.scene, cam);
 }
 export const memory = () => ({

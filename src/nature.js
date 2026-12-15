@@ -1,4 +1,5 @@
 import { photoCrown, vergeGeometry } from "./valley.js";
+import { mountainMesh } from "./mountain.js";
 import * as T from "three";
 import { mesh, box, metal, basic } from "./car.js";
 import { art } from "./assets.js";
@@ -242,7 +243,9 @@ export function terrain(scene, t, q, settings) {
   if (alpine || desert || t.id === 3)
     horizon(scene, t, settings.Terrain ? q : 0, settings.Terrain && art.alps);
   if (!alpine && !desert) return;
-  const variants = [0, 1, 2, 3];
+  if (alpine && settings.Terrain) mountainMesh(scene, t, q);
+  const mixed = alpine && art.mixedforest;
+  const variants = mixed ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3];
   const density = settings.Vegetation ? (q < 1 ? 1 : 2 + q) : 0;
   let trunk = new T.CylinderGeometry(0.006, 0.021, 1, 6).translate(0, 0.46, 0),
     wood = new T.MeshLambertMaterial({
@@ -258,9 +261,23 @@ export function terrain(scene, t, q, settings) {
       alphaTest: 0.43,
       side: T.DoubleSide,
     });
+  const mixedLeaves =
+    mixed &&
+    new T.MeshLambertMaterial({
+      map: mixed,
+      color: 0xffffff,
+      alphaTest: 0.46,
+      side: T.DoubleSide,
+    });
+  const hasPhoto = (i) =>
+    i >= 4 ? Boolean(mixedLeaves) : Boolean(photoLeaves);
+  const crownGeometry = (i, close) =>
+    i >= 4
+      ? photoCrown(i - 4, close, 3, [0.27, 0.23, 0.25][i - 4])
+      : photoCrown(i, close);
   let crowns = (alpine && density ? variants : []).map(
     (i) =>
-      photoLeaves ||
+      (i >= 4 ? mixedLeaves : photoLeaves) ||
       new T.MeshLambertMaterial({
         map: branchMap(i),
         color: [0x8fa881, 0x819875, 0x759375, 0xa1aa73][i],
@@ -280,8 +297,8 @@ export function terrain(scene, t, q, settings) {
         );
     };
   scene.userData.wind = wind;
-  const distant = crowns.map(({ map }, i) =>
-    photo ? [photoCrown(i, false), photoLeaves] : distantCrown(map),
+  const distant = crowns.map((m, i) =>
+    hasPhoto(i) ? [crownGeometry(i, false), m] : distantCrown(m.map),
   );
   const grassShape = alpine && density && q > 0 ? vergeGeometry(random) : null;
   const verge =
@@ -294,7 +311,7 @@ export function terrain(scene, t, q, settings) {
   let boulder = scanned("rock_07"),
     fern = scanned("fern_02"),
     leaves = crowns.map((_, i) =>
-      photo ? photoCrown(i, q >= 2) : branches(i, q >= 2),
+      hasPhoto(i) ? crownGeometry(i, q >= 2) : branches(i, q >= 2),
     );
   let centers = Array.from({ length: Math.ceil(t.len / 6) }, (_, i) =>
     t.world(i * 6),
@@ -361,14 +378,31 @@ export function terrain(scene, t, q, settings) {
               (6.5 + rand(j + 8) * 14) *
               (0.86 + 0.14 * Math.cos(n * 0.041 + s));
           if (!safe(p, 1.8) || rand(j + 15) < 0.23) continue;
-          const kind = Math.floor(rand(j + 91) * 4);
-          const spread = [1, 0.83, 1.14, 0.9][kind];
-          let row = [p, h * spread, h, h * spread, rand(j + 9) * 6];
-          logs.push(row);
+          const r = rand(j + 91),
+            groves = 0.5 + 0.5 * Math.sin(n * 0.033 + s * 1.3);
+          const kind =
+            mixed &&
+            r < (t.id === 2 ? 0.27 + groves * 0.23 : 0.21 + groves * 0.19)
+              ? t.id === 6 && (p.y > 12 || rand(j + 83) > 0.6)
+                ? 6
+                : rand(j + 81) > 0.47
+                  ? 4
+                  : 5
+              : Math.floor(rand(j + 95) * 4);
+          const spread = [1, 0.83, 1.1, 0.9, 0.95, 0.94, 1.08][kind];
+          const specimen = h * [1, 1.09, 0.94, 1.02, 0.88, 0.75, 0.98][kind];
+          let row = [
+            p,
+            specimen * spread,
+            specimen,
+            specimen * spread,
+            rand(j + 9) * 6,
+          ];
+          if (!hasPhoto(kind)) logs.push(row);
           trees[kind].push([
             ...row,
-            photo
-              ? new T.Color().setScalar(0.78 + rand(j + 37) * 0.36)
+            hasPhoto(kind)
+              ? new T.Color().setScalar(0.81 + rand(j + 37) * 0.29)
               : new T.Color().setHSL(
                   0.235 + rand(j) * 0.074,
                   0.3 + rand(j + 35) * 0.23,

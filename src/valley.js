@@ -4,9 +4,10 @@ import { art } from "./assets.js";
 // Keep the distant photographic skyline fixed to world direction, not the HUD.
 // Nearby slope, road, rocks and vegetation remain actual 3D geometry.
 export function skyline(dome, route) {
-  if (!art.alps) return null;
+  const panorama = route === 6 ? art.himalaya || art.alps : art.alps;
+  if (!panorama) return null;
   const mat = dome.material;
-  mat.map = art.alps;
+  mat.map = panorama;
   mat.toneMapped = false;
   const mist = { value: new T.Color() },
     sun = { value: new T.Vector3() };
@@ -30,7 +31,7 @@ export function skyline(dome, route) {
         vec3 dir = normalize(vxRay);
         float lon = atan(dir.x, dir.z) / 6.2831853;
         float u = 1.0 - abs(2.0 * fract(lon + ${route === 2 ? "0.64" : "0.41"}) - 1.0);
-        float v = asin(clamp(dir.y, -1.0, 1.0)) * 1.52 + .31;
+        float v = asin(clamp(dir.y, -1.0, 1.0)) * ${route === 6 ? "1.48 + .29" : "1.52 + .31"};
         vec3 rgb = texture2D(map, vec2(clamp(u,.002,.998), clamp(v,.008,.992))).rgb;
         rgb = mix(rgb,vec3(.048,.161,.304),smoothstep(.91,1.21,v));
         rgb = mix(rgb,vec3(.034,.058,.047),1.0-smoothstep(-.02,.20,v));
@@ -97,12 +98,12 @@ export function vergeGeometry(random) {
 
 // The atlas contains four independent full-tree photographs, normalized to the
 // same trunk center and baseline; bent intersecting planes supply depth near cars.
-export function photoCrown(kind, close) {
+export function photoCrown(kind, close, slots = 4, width = null) {
   const position = [],
     uv = [],
     indices = [];
   const count = close ? 3 : 2;
-  const halfWidth = [0.21, 0.155, 0.225, 0.205][kind];
+  const halfWidth = width ?? [0.21, 0.155, 0.225, 0.205][kind];
   for (let j = 0; j < count; j++) {
     const a = (j * Math.PI) / count,
       offset = position.length / 3;
@@ -115,7 +116,7 @@ export function photoCrown(kind, close) {
           y,
           x * Math.sin(a) - bend * Math.cos(a),
         );
-        uv.push((kind + 0.002 + i * 0.249) / 4, 0.003 + 0.994 * y);
+        uv.push((kind + 0.002 + i * 0.249) / slots, 0.003 + 0.994 * y);
       }
       if (i) {
         const b = offset + i * 2;
