@@ -14,9 +14,11 @@ export const source = (name) =>
     name +
     (["solstice_blender.glb", "solstice_tire.glb"].includes(name)
       ? "?v=reference2"
-      : name.startsWith("vx_")
-        ? "?v=blender-fleet1"
-        : "");
+      : name === "vx_forest_detail.glb"
+        ? "?v=close-forest1"
+        : name.startsWith("vx_")
+          ? "?v=blender-fleet1"
+          : "");
 const cache = new Map();
 async function load(name) {
   const [key, ext] = name.split(".");
@@ -104,6 +106,8 @@ export async function prepare(id, progress, cars = [], quality = 3) {
       "gravel_roadDiffuse.webp",
     );
   if ([2, 3, 6].includes(id)) list.push("vx_forest.glb");
+  if ([2, 6].includes(id)) list.push("vx_granite.webp");
+  if ([2, 6].includes(id) && quality >= 2) list.push("vx_forest_detail.glb");
   if (id === 6) list.push("himalaya.webp");
   if (id === 2 || id === 6)
     list.push(

@@ -164,7 +164,7 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
       const tree = chunk.userData.treeBand;
       if (tree) {
         const range = tree.center.distanceTo(camera.position);
-        const full = q >= 2 && range < [0, 0, 39, 43, 50][q];
+        const full = tree.hasFull && q >= 2 && range < [0, 0, 32, 38, 45][q];
         const phase = full ? 0 : range < [42, 48, 58, 70, 84][q] ? 1 : 2;
         chunk.visible = range < distance && phase === tree.phase;
         continue;

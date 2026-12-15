@@ -209,6 +209,145 @@ export function mountainMesh(scene, track, quality, cellsOverride = null) {
   scene.add(terrain);
 }
 
+// The GLB supplies the actual ridge shape and low-frequency artist palette.
+// This world-space material adds geological detail without another mesh or
+// texture download. Low uses one existing texture tap; High uses three.
+function mountainSurface(material, cold, quality) {
+  const rock = art.vx_granite || art.rock_face_03Diffuse;
+  if (!rock) return;
+  const grass = art.sparse_grassDiffuse || rock;
+  const detailed = quality >= 2;
+  material.customProgramCacheKey = () =>
+    "vx-mountain-surface-3:" + Number(cold) + ":" + Number(detailed);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.vxMountainRock = { value: rock };
+    shader.uniforms.vxMountainGrass = { value: grass };
+    shader.vertexShader =
+      "varying vec3 vxTerrainP, vxTerrainN;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+        #include <begin_vertex>
+        vxTerrainP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vxTerrainN = normalize(mat3(modelMatrix) * objectNormal);
+      `,
+      );
+    shader.fragmentShader =
+      "uniform sampler2D vxMountainRock, vxMountainGrass;\nvarying vec3 vxTerrainP, vxTerrainN;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
+        #include <color_fragment>
+        vec3 vxP = vxTerrainP;
+        vec3 vxN = normalize(vxTerrainN);
+        vec2 vxAxis = ${cold ? "vec2(.66, .75)" : "vec2(.83, -.56)"};
+        vec2 vxAcross = vec2(-vxAxis.y, vxAxis.x);
+        vec2 vxSlope = vec2(dot(vxP.xz, vxAxis), dot(vxP.xz, vxAcross));
+        float vxSteep = 1.0 - clamp(vxN.y, 0.0, 1.0);
+        float vxFar = smoothstep(30.0, 230.0, length(cameraPosition - vxP));
+        float vxFold = .52 * sin(vxSlope.x * .037 + .82 * sin(vxSlope.y * .019))
+                     + .30 * sin(vxSlope.y * .064 - vxSlope.x * .029)
+                     + .18 * sin(vxP.x * .131 + vxP.z * .083 + vxP.y * .053);
+        // Transverse scree fans open exposed patches even on shallow slopes.
+        float vxFan = .54*sin(vxSlope.x*.086 + .7*sin(vxSlope.y*.044))
+                    + .46*sin(vxSlope.x*.038-vxSlope.y*.032 + vxP.y*.14);
+        float vxFoliage = 1.0-smoothstep(.11,.41,vxSteep+.16*vxFold+.18*vxFan);
+        float vxSnow = smoothstep(${cold ? "112.0, 156.0" : "132.0, 171.0"},
+          vxP.y + vxFold * 23.0 - vxSteep * 48.0);
+        float vxDrain = sin(vxP.y*.29 + vxSlope.y*.075 + 1.42*sin(vxSlope.x*.074));
+        float vxLayer = smoothstep(-.74, .91, vxDrain + vxFold*.42);
+        vec2 vxRockUV = vxSlope*vec2(.057,.043)+vec2(vxP.y*.015,-vxP.y*.045);
+        vec3 vxRock1 = texture2D(vxMountainRock, vxRockUV).rgb;
+        float vxGrit = dot(vxRock1, vec3(.33,.45,.22));
+        float vxGreenGrain = vxGrit;
+        ${
+          detailed
+            ? `
+        vec2 vxFine = vxSlope*vec2(.213,.188)+vec2(vxP.y*.052,-vxP.y*.076);
+        vec3 vxRock2 = texture2D(vxMountainRock, vxFine).rgb;
+        vec3 vxGrass = texture2D(vxMountainGrass, vxSlope * .125).rgb;
+        vxGrit = mix(vxGrit, dot(vxRock2,vec3(.33,.45,.22)), .58);
+        vxGreenGrain = dot(vxGrass,vec3(.32,.54,.14));
+        `
+            : ""
+        }
+        float vxRockNoise = mix(.42 + vxGrit * 2.66, 1.0, vxFar*.81);
+        float vxGrassNoise = mix(.57 + vxGreenGrain * 2.28, 1.0, vxFar*.84);
+        vec3 vxScree = ${cold ? "vec3(.089,.094,.107)" : "vec3(.107,.093,.076)"};
+        vec3 vxStrata = ${cold ? "vec3(.186,.179,.175)" : "vec3(.198,.174,.131)"};
+        vec3 vxMeadow = ${cold ? "vec3(.079,.108,.069)" : "vec3(.103,.144,.074)"};
+        vec3 vxSoil = ${cold ? "vec3(.071,.069,.055)" : "vec3(.089,.074,.044)"};
+        vec3 vxMinerals = mix(vxScree, vxStrata, clamp(vxLayer*.78 + vxFold*.26 + .08,0.0,1.0));
+        vec3 vxGreen = mix(vxSoil, vxMeadow, smoothstep(-.49,.62,vxFold*.7+vxFan*.83));
+        // Granite follows eroded seams rather than painting the whole hillside gray.
+        vec3 vxGround = mix(vxMinerals*vxRockNoise, vxGreen*vxGrassNoise, vxFoliage*.92);
+        vxGround *= .77+.26*smoothstep(-.58,.62,vxFan+.48*vxFold);
+        // Medium-scale exposed slate plates and wandering shadow gullies. 
+        // Values are fixed in world metres, not attached to the camera.
+        float vxMeander = sin(vxSlope.y*.223 + .9*sin(vxSlope.x*.098));
+        float vxPlate = sin(vxSlope.x*.242 + .96*vxMeander + vxP.y*.086);
+        float vxPocket = sin(vxSlope.y*.389 + vxP.y*.117 + .78*vxPlate)
+                       * sin(vxSlope.x*.202-vxSlope.y*.161+vxP.y*.076);
+        float vxLedgePhase = vxP.y*.58+vxSlope.x*.115+vxSlope.y*.21+
+                             .91*vxPlate+.55*vxPocket;
+        float vxLedge = sin(vxLedgePhase);
+        float vxRockCap = smoothstep(.04,.56,.72*vxPlate+.29*vxPocket+.42*vxFold);
+        float vxOpenRock = smoothstep(.13,.74, vxRockCap*(.64 + .36*smoothstep(.0,.32,vxSteep))
+                         + .26*vxLayer-.12*vxFoliage);
+        float vxCrack = (1.0-smoothstep(.05,.24,abs(vxLedge+.11*vxPocket)))
+                        * smoothstep(.20,.63,vxRockCap+.22*vxPocket);
+        float vxLip = smoothstep(.28,.78,vxLedge)*vxRockCap;
+        vec3 vxShelfColor = ${cold ? "vec3(.208,.208,.211)" : "vec3(.247,.214,.167)"};
+        vec3 vxDampSoil = ${cold ? "vec3(.091,.078,.065)" : "vec3(.095,.068,.045)"};
+        float vxStoneLift = (.64 + .44*vxLayer + .18*vxLip) * (.74 + vxGrit*.78);
+        vec3 vxShelf = mix(vxMinerals, vxShelfColor, .72) * vxStoneLift;
+        vec3 vxDampPocket = vxDampSoil * (.81 + vxGreenGrain*.94);
+        float vxPocketMask = smoothstep(.20,.67,vxPocket-.28*vxPlate) *
+                             (1.0-smoothstep(.32,.57,vxSteep))* .67;
+        vxGround = mix(vxGround,vxDampPocket,vxPocketMask);
+        vxGround = mix(vxGround,vxShelf,vxOpenRock*.79);
+        vxGround *= 1.0 - vxCrack * (.35 + .18*vxSteep) * (1.0-vxFar*.62);
+        float vxRelief = mix(vxGrit, vxGreenGrain, vxFoliage*.70)
+                         + (vxLip*.21 - vxCrack*.30)*vxOpenRock;
+        float vxBump = (vxRelief-.3) * (1.0-vxFar) * (.52 - .17*vxFoliage);
+        // Swept, broken snow edges. Preserve exposed rock seams beneath snow,
+        // and avoid the old solid white slabs on coarse terrain.
+        vxSnow *= (1.0-smoothstep(.16,.50,vxSteep + vxFold*.11));
+        vxSnow *= (.29 + .66*smoothstep(.02,.38,vxGrit + vxFold*.18 - vxFan*.06 +
+                                          .17*vxPocket-.08*vxLip))
+                  * (1.0 - vxCrack*.71);
+        vec3 vxFrost = mix(vec3(.34,.42,.48), vec3(.59,.64,.65), vxLayer*.72);
+        vxGround = mix(vxGround, vxFrost, vxSnow);
+        diffuseColor.rgb = mix(diffuseColor.rgb*.67, vxGround, .92);
+        // Geometry remains under existing scene fog: fade high-frequency
+        // contrast before the photographed backdrop begins, not after.
+        float vxAir = smoothstep(185.0, 390.0, length(cameraPosition-vxP));
+        diffuseColor.rgb = mix(diffuseColor.rgb,
+          diffuseColor.rgb * vec3(.89,.96,1.07) + vec3(.011,.013,.017), vxAir*.66);
+      `,
+        )
+        .replace(
+          "#include <normal_fragment_begin>",
+          detailed
+            ? `
+        #include <normal_fragment_begin>
+        // Re-use the color samples as sub-vertex relief for grazing light.
+        // No extra texture sampling. Low skips this view-space calculation.
+        vec3 vxDX = dFdx(-vViewPosition), vxDY = dFdy(-vViewPosition);
+        vec3 vxR1 = cross(vxDY, normal), vxR2 = cross(normal, vxDX);
+        float vxDet = dot(vxDX,vxR1);
+        float vxHx = dFdx(vxBump), vxHy = dFdy(vxBump);
+        if (abs(vxDet) > 1e-8) {
+          normal = normalize(abs(vxDet)*normal-sign(vxDet)*
+                     (vxHx*vxR1 + vxHy*vxR2));
+        }
+      `
+            : "#include <normal_fragment_begin>",
+        );
+  };
+}
+
 export function mountainBlenderMesh(scene, track, quality = 3) {
   const name = track.id === 6 ? "himalaya" : "alpine";
   const key = "vx_mountain_" + name;
@@ -229,7 +368,8 @@ export function mountainBlenderMesh(scene, track, quality = 3) {
   const geometry = baked.geometry.clone().applyMatrix4(baked.matrixWorld);
   const material = baked.material.clone();
   material.roughness = 0.98;
-  material.envMapIntensity = 0.35;
+  material.envMapIntensity = 0.21;
+  mountainSurface(material, track.id === 6, quality);
   const terrain = new T.Mesh(geometry, material);
   terrain.name = "Blender " + name + " mountain";
   terrain.receiveShadow = true;

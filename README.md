@@ -12,7 +12,7 @@ Unzip the project first. With Python 3 installed, open a terminal in the extract
 python3 -m http.server 3000 --bind 127.0.0.1 --directory dist
 ```
 
-Visit [the game](http://127.0.0.1:3000/) in an up-to-date WebGL 2 browser with hardware acceleration. Stop the server with Ctrl+C. On Windows, the equivalent Python launcher is `py -3`. The single-file edition is `Velocity-X.html`. It embeds the models, shaders, fonts, sounds, textures and notices. If a browser blocks local HTML, use the server above. Keep the same browser, scheme, host and port for access to the same saved progress.
+Visit [the game](http://127.0.0.1:3000/) in an up-to-date WebGL 2 browser with hardware acceleration. Stop the server with Ctrl+C. On Windows, the equivalent Python launcher is `py -3`. The checked-in `Velocity-X.html` is the previous offline edition (the original all-Blender pass). For current mountain materials and close-range forest detail, use the checked-in `dist` build or run `npm ci` and `npm run build` to regenerate the current standalone `Velocity-X.html`. The generated file embeds the models, shaders, fonts, sounds, textures and notices. If a browser blocks opening it locally, use the server above. Keep the same browser, scheme, host and port for access to the same saved progress.
 
 1. Select **Game mode** and choose Circuit, Time Attack, Drift Challenge or Free Drive. In Circuit, set difficulty, laps, rivals and class. Confirm.
 2. Select **Track**, choose time and weather, then confirm. Finish any competitive event to unlock Midnight Industrial.

@@ -231,6 +231,64 @@ export function blenderTree(i, low) {
   geo.scale(1 / h, 1 / h, 1 / h);
   return [geo, new T.MeshLambertMaterial({ vertexColors: true })];
 }
+// Parts are normalized together to keep the textured canopy on its trunk.
+function blenderDetailedTree(kind) {
+  const source = art.vx_forest_detail?.getObjectByName("Tree_" + kind);
+  if (!source) return null;
+  const parts = [],
+    box = new T.Box3();
+  source.traverse((node) => {
+    if (
+      !node.isMesh ||
+      !node.geometry?.attributes.position ||
+      Array.isArray(node.material)
+    )
+      return;
+    const shape = node.geometry.clone().applyMatrix4(node.matrixWorld);
+    shape.computeBoundingBox();
+    box.union(shape.boundingBox);
+    const authored = node.material;
+    const alpha =
+      authored.alphaTest > 0 ||
+      /canop|foliage|needle|leaf/.test(
+        (node.name + authored.name).toLowerCase(),
+      );
+    for (const value of Object.values(authored))
+      if (value?.isTexture) value.userData.shared = true;
+    const mat = new T.MeshLambertMaterial({
+      color: alpha
+        ? [
+            0x8caa88, 0x9eb18a, 0x92a9ad, 0xcfbd8c, 0xb0c5a1, 0xcebe93,
+            0x95ad93, 0xa3af84,
+          ][kind]
+        : [
+            0x68584d, 0x6a584a, 0x625144, 0x77604d, 0xd4ccb9, 0xa79c85,
+            0x625448, 0x896644,
+          ][kind],
+      map: authored.map || null,
+      alphaMap: authored.alphaMap || null,
+      vertexColors: !!shape.attributes.color,
+      side: alpha ? T.DoubleSide : T.FrontSide,
+      depthWrite: true,
+      transparent: false,
+      alphaTest: alpha && (authored.map || authored.alphaMap) ? 0.37 : 0,
+    });
+    parts.push([shape, mat]);
+  });
+  const height = box.max.y - box.min.y;
+  if (
+    !parts.length ||
+    parts.length > 2 ||
+    !Number.isFinite(height) ||
+    height < 0.001
+  )
+    return null;
+  for (const [shape] of parts) {
+    shape.translate(0, -box.min.y, 0);
+    shape.scale(1 / height, 1 / height, 1 / height);
+  }
+  return parts;
+}
 function scanned(name) {
   let a = art[name]?.children.find((o) => o.isMesh);
   if (!a) return null;
@@ -350,7 +408,9 @@ export function terrain(scene, t, q, settings) {
   let safe = (p, d) =>
     !centers.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < (10 + d) ** 2);
   const treeArt = variants.map((i) => [
-    blenderTree(i, false),
+    q >= 2
+      ? blenderDetailedTree(i) || [blenderTree(i, false)].filter(Boolean)
+      : [],
     blenderTree(i, true),
   ]);
   for (let chunk = 0; chunk < t.len; chunk += 140) {
@@ -458,7 +518,7 @@ export function terrain(scene, t, q, settings) {
     // of triangle-heavy tree meshes when their photo cards suffice.
     const highlights = new Map();
     for (const [kind, rows] of trees.entries()) {
-      if (treeArt[kind].some((mesh) => !mesh)) continue;
+      if (!treeArt[kind][1]) continue;
       for (const row of rows) {
         const { s, side, offset } = row[6];
         if (offset < (s < 123 ? 19.5 : 13) || offset > 24) continue;
@@ -475,16 +535,16 @@ export function terrain(scene, t, q, settings) {
       const size = [row[0], sx, sy, sz, yaw];
       const mid = stamp(scene, ...treeArt[kind][1], [size], false);
       const far = stamp(scene, ...distant[kind], [row], false);
-      const full =
-        q >= 2 ? stamp(scene, ...treeArt[kind][0], [size], false) : null;
+      const full = treeArt[kind][0];
       const center = row[0];
       mid.name = "Blender forest LOD " + kind;
       far.name = "Forest distant card " + kind;
-      mid.userData.treeBand = { center, phase: 1 };
-      far.userData.treeBand = { center, phase: 2 };
-      if (full) {
-        full.name = "Blender forest near " + kind;
-        full.userData.treeBand = { center, phase: 0 };
+      mid.userData.treeBand = { center, phase: 1, hasFull: full.length > 0 };
+      far.userData.treeBand = { center, phase: 2, hasFull: full.length > 0 };
+      for (const [part, material] of full) {
+        const instance = stamp(scene, part, material, [size], false);
+        instance.name = "Blender forest near " + kind;
+        instance.userData.treeBand = { center, phase: 0, hasFull: true };
       }
     }
     for (let i = 0; i < trees.length; i++)
