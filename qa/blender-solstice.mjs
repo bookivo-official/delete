@@ -35,7 +35,7 @@ await p.addInitScript(() => {
     }
   };
 });
-const url = process.env.VX_DEV || "http://127.0.0.1:4198/";
+const url = process.env.VX_DEV || "http://127.0.0.1:4200/";
 const act = async (n) => {
   const l = p.locator('[data-a="' + n + '"]').first();
   await l.waitFor({ state: "attached" });
@@ -46,10 +46,10 @@ const quality = async (q) => {
   await p.locator("[data-k=Quality]").selectOption(q + "");
   await act("Home");
 };
-const pick = async () => {
+const pick = async (id = 25) => {
   await act("Garage");
-  await p.locator("[data-k=Vehicle]").selectOption("8");
-  assert.equal(await p.locator("[data-k=Vehicle] option").count(), 25);
+  await p.locator("[data-k=Vehicle]").selectOption(String(id));
+  assert.equal(await p.locator("[data-k=Vehicle] option").count(), 26);
 };
 const mounted = (location) =>
   p.evaluate((location) => {
@@ -82,9 +82,18 @@ const shot = async (name) => {
 };
 try {
   await p.goto(url);
+  await pick(8);
+  await p.evaluate(() => window.vxStep(2));
+  const original = await mounted("garage");
+  assert.equal(original.body, 0);
+  assert.equal(original.wheel, 0);
+  assert.match(await p.locator(".garage h2").innerText(), /Solstice SV/i);
+  await act("Home");
   for (const q of [3, 0]) {
     await quality(q);
     await pick();
+    assert.match(await p.locator(".garage h2").innerText(), /Solstice Apex/i);
+    assert.match(await p.locator(".garage small").first().innerText(), /FREE/);
     assert.match(
       await p.locator("[data-a=Select]").innerText(),
       /drive|select car/i,
@@ -129,15 +138,15 @@ try {
   );
   assert.equal(await p.evaluate(() => window.qa.p.cash), 133);
   await act("Select");
-  assert.equal(await p.evaluate(() => window.qa.p.car), 8);
+  assert.equal(await p.evaluate(() => window.qa.p.car), 25);
   assert.equal(await p.evaluate(() => window.qa.p.cash), 133);
   assert.deepEqual([...seen].sort(), [
-    "solstice_blender.glb",
-    "solstice_tire.glb",
+    "solstice_blender.glb?v=reference2",
+    "solstice_tire.glb?v=reference2",
   ]);
   assert.deepEqual(errors, []);
   console.log(
-    "PASS actual Blender body and four wheel instances at High/Very Low, both assets present, free on fresh and migrated profile, 25-car garage",
+    "PASS actual Blender body and four wheel instances at High/Very Low, both assets present, free on fresh and migrated profile, 26-car garage and retained procedural #09",
   );
 } finally {
   await b.close();

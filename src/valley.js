@@ -9,6 +9,10 @@ export function skyline(dome, route) {
   const mat = dome.material;
   mat.map = panorama;
   mat.toneMapped = false;
+  // The sky is the first opaque layer and never writes to the scenery depth.
+  // That keeps real terrain in front of the backdrop for all camera angles.
+  mat.depthWrite = false;
+  dome.renderOrder = -100;
   const mist = { value: new T.Color() },
     sun = { value: new T.Vector3() };
   const haze = { value: 0 },

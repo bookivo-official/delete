@@ -94,17 +94,32 @@ function stripes(root, panels, material) {
 export function mountBlenderSolstice(body, asset, palette, style) {
   const model = new T.Group(),
     copies = new Map();
-  // Keep the orange readable under the garage's cool strip lights while
-  // preserving the live paint material used by customization and stripes.
-  palette.paint.metalness = Math.min(0.28, palette.paint.metalness);
-  palette.paint.roughness = Math.max(0.31, palette.paint.roughness);
-  if (palette.paint.isMeshPhysicalMaterial) {
-    palette.paint.clearcoatRoughness = Math.max(
-      0.23,
-      palette.paint.clearcoatRoughness,
-    );
-  }
   model.name = "Blender Solstice body";
+  // The authored painted skin contains mirrored single-sided panels. Their
+  // backfaces must render from either garage camera side rather than expose
+  // the graphite undertray through the body.
+  palette.paint.side = T.DoubleSide;
+  // The Blender material carries intentional soft specular and clearcoat.
+  // Retain its authored finish, not the legacy procedural body's glossy coat.
+  let original = null;
+  asset.traverse((node) => {
+    for (const m of [].concat(node.material || [])) {
+      if (!original && /^body_?paint_?orange/.test(name(m))) original = m;
+    }
+  });
+  if (original) {
+    if ((style.paint == null || style.paint === 2) && original.color)
+      palette.paint.color.copy(original.color);
+    if (style.paint !== 14) {
+      palette.paint.metalness = original.metalness ?? 0.12;
+      palette.paint.roughness = original.roughness ?? 0.36;
+      if (palette.paint.isMeshPhysicalMaterial) {
+        palette.paint.clearcoat = original.clearcoat ?? 0.065;
+        palette.paint.clearcoatRoughness = original.clearcoatRoughness ?? 0.25;
+        palette.paint.specularIntensity = original.specularIntensity ?? 0.42;
+      }
+    }
+  }
   const map = (m) => {
     const n = name(m);
     if (/^vx_paint|^body_?paint|^paintwork/.test(n)) return palette.paint;

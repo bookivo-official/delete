@@ -1,4 +1,4 @@
-import { fleet, mechanics } from "./fleet.js";
+import { BLENDER_APEX_ID, fleet, mechanics } from "./fleet.js";
 export const cars = [
   ["Vortex S1", "Supercar", 268, 11, 1, 1320, 19, 1, 4, 1, 0],
   ["Phantom GT", "Muscle", 284, 13, 0.87, 1640, 18, 0.94, 4.5, 1.2, 1800],
@@ -26,6 +26,7 @@ export const cars = [
   ["Emerald M", "Sports", 301, 13.7, 1.07, 1710, 21, 1.02, 4.55, 1.17, 3100],
   ["Havoc RT", "Muscle", 319, 14.8, 0.9, 2010, 20, 0.92, 5.2, 1.3, 3600],
 ];
+cars[BLENDER_APEX_ID] = ["Solstice Apex", ...cars[8].slice(1)];
 export const modes = [
     "Circuit",
     "Time Attack",
@@ -78,17 +79,17 @@ export function stats(id, u = []) {
 }
 export function defaults() {
   return {
-    version: 2,
+    version: 3,
     name: "Racer",
     car: 8,
-    owned: [0, 8, 11, 17],
+    owned: [0, 8, 11, 17, BLENDER_APEX_ID],
     cash: 1500,
     xp: 0,
     styles: cars.map((_, i) => ({
       paint: fleet[i][12],
       rim: 0,
       wheel: 0,
-      wing: [2, 7, 8, 9, 10, 21, 22].includes(i) ? 1 : 0,
+      wing: [2, 7, 8, 9, 10, 21, 22, BLENDER_APEX_ID].includes(i) ? 1 : 0,
       stripe: +(i === 14),
       glow: 0,
       u: upgrades.map(() => 0),
@@ -135,12 +136,12 @@ export function load() {
   try {
     let s = JSON.parse(localStorage.getItem(key));
     if (
-      [1, 2].includes(s?.version) &&
+      [1, 2, 3].includes(s?.version) &&
       typeof s.name === "string" &&
       Number.isFinite(s.cash) &&
       Number.isFinite(s.xp) &&
       Array.isArray(s.styles) &&
-      s.styles.length === (s.version === 1 ? 8 : cars.length) &&
+      s.styles.length === [0, 8, 25, cars.length][s.version] &&
       s.styles.every(
         (v) =>
           paint[v?.paint] &&
@@ -161,7 +162,7 @@ export function load() {
       return {
         ...d,
         ...s,
-        version: 2,
+        version: 3,
         owned: [...new Set([...s.owned, ...d.owned])],
         styles: [...s.styles, ...d.styles.slice(s.styles.length)],
         settings: {

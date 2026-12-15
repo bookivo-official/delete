@@ -22,7 +22,7 @@ function ridges(x, z) {
   }
   return h;
 }
-function horizon(scene, t, q, backdrop) {
+function horizon(scene, t, q) {
   const desert = t.id === 1,
     coast = t.id === 3;
   const sectors = 120 + q * 42,
@@ -44,7 +44,6 @@ function horizon(scene, t, q, backdrop) {
         Math.min(1, u * 5) * 96 -
         82;
       if (desert) y = Math.floor(y / 11) * 10 + (y % 11) * 0.44;
-      if (!desert && !coast && backdrop) y = y * 0.36 - 18;
       if (coast) y = x > 0 ? y * 0.48 : -45;
       let n = j * (sectors + 1) + i;
       p.setXYZ(n, x + 209, y, z + 158);
@@ -241,10 +240,15 @@ function scanned(name) {
 export function terrain(scene, t, q, settings) {
   let alpine = t.id === 2 || t.id === 6,
     desert = t.id === 1;
-  if (alpine || desert || t.id === 3)
-    horizon(scene, t, settings.Terrain ? q : 0, settings.Terrain && art.alps);
+  const alpineTerrain = alpine && settings.Terrain;
+  const alpineBackdrop = t.id === 6 ? art.himalaya || art.alps : art.alps;
+  // On mountain routes with a photo skyline, foothills already bridge the
+  // foreground to the dome. A second double-sided distant surface could cut
+  // across that view and waste GPU work, especially around sharp turns.
+  if (desert || t.id === 3 || (alpine && !(alpineTerrain && alpineBackdrop)))
+    horizon(scene, t, settings.Terrain ? q : 0);
   if (!alpine && !desert) return;
-  if (alpine && settings.Terrain) mountainMesh(scene, t, q);
+  if (alpineTerrain) mountainMesh(scene, t, q);
   const mixed = alpine && art.mixedforest;
   const variants = mixed ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3];
   const density = settings.Vegetation ? (q < 1 ? 1 : 2 + q) : 0;

@@ -84,6 +84,8 @@ export function studio() {
   scene.environmentIntensity = 0.67;
   scene.children[0].intensity = 0.74;
   scene.children[1].intensity = 1.68;
+  scene.userData.garageRim = scene.children[2];
+  scene.userData.studioHaze = [];
   let floor = asphalt();
   floor.repeat.set(19, 19);
   let mat = new T.MeshStandardMaterial({
@@ -153,6 +155,8 @@ export function studio() {
     o.position.set(x, 2, z);
     o.rotation.set(0, a + Math.PI, 0);
     o.renderOrder = 2;
+    o.name = "Garage upright blue haze";
+    scene.userData.studioHaze.push(o);
     let spot = pool(scene, 0x008dff, 7, 8, 0.34);
     spot.position.set(x, 0.006, z);
   }

@@ -1,3 +1,4 @@
+import { BLENDER_APEX_ID } from "./fleet.js";
 import { periods, forecasts } from "./climate.js";
 import { cars, modes, time, stats, paint, upgrades } from "./data.js";
 import { names, track } from "./track.js";
@@ -69,7 +70,7 @@ export function menu(page, p, o, id, r, tab) {
     c = `<section class="home"><small class="season">MOTORSPORT &nbsp; / &nbsp; SERIES 02</small><h1>VELOCITY<span>X</span></h1><div class="choices">${btn("Play", icon("play") + "Play" + "<i>❯❯</i>", "primary race")}${btn("Mode", icon("flag") + "<span><small>Game mode</small>" + modes[o.Mode] + "</span>" + icon("right"), "choice")}${btn("Tracks", icon("track") + "<span><small>Track</small>" + names[o.Track] + "</span>" + icon("right"), "choice")}</div></section><aside>${arrow("prev", "left")}<div><small>${car[1]} &nbsp; / &nbsp; ${String(id + 1).padStart(2, "0")}</small><h3>${car[0]}</h3></div>${arrow("next", "right")}</aside>`;
   else if (page === "Garage") {
     let options = ["Rims", "Wheel color", "Stripes", "Underglow", "Spoiler"];
-    c = `<section class="garage panel">${opt("Category", classes, o.Category)}<label>Cars (${cars.length})<select data-k="Vehicle" aria-label="All cars">${cars.map(([name], i) => `<option value="${i}" ${id === i ? "selected" : ""}>${String(i + 1).padStart(2, "0")} · ${name}</option>`).join("")}</select></label><small>${id === 8 ? "AVENTADOR-INSPIRED · FREE" : car[1] + " / " + String(id + 1).padStart(2, "0") + " OF " + cars.length}</small><div class="switch">${arrow("prev", "left")}<h2>${car[0]}</h2>${arrow("next", "right")}</div><div class="tabs">${["Specs", "Style", "Tune"].map((x, i) => btn("tab" + i, x, i === tab ? "active" : "")).join("")}</div><article>${
+    c = `<section class="garage panel">${opt("Category", classes, o.Category)}<label>Cars (${cars.length})<select data-k="Vehicle" aria-label="All cars">${cars.map(([name], i) => `<option value="${i}" ${id === i ? "selected" : ""}>${String(i + 1).padStart(2, "0")} · ${name}</option>`).join("")}</select></label><small>${id === BLENDER_APEX_ID ? "AVENTADOR-INSPIRED · FREE" : car[1] + " / " + String(id + 1).padStart(2, "0") + " OF " + cars.length}</small><div class="switch">${arrow("prev", "left")}<h2>${car[0]}</h2>${arrow("next", "right")}</div><div class="tabs">${["Specs", "Style", "Tune"].map((x, i) => btn("tab" + i, x, i === tab ? "active" : "")).join("")}</div><article>${
       tab === 0
         ? [
             ["Top speed", Math.round(a.max * 3.6) + " km/h"],
@@ -229,7 +230,7 @@ export function menu(page, p, o, id, r, tab) {
         `<label>Driver<input maxlength="14" value="${escapeName(p.name)}" id="username"></label>` +
         row("Level " + level, p.xp + " XP") +
         row("Wins", p.wins) +
-        row("Garage", p.owned.length + " / 25") +
+        row("Garage", p.owned.length + " / " + cars.length) +
         "<h3>Achievements " +
         p.awards.length +
         "/22</h3><p>" +

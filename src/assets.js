@@ -7,7 +7,13 @@ const loaders = {
   hdr: new HDRLoader(),
   webp: new T.TextureLoader(),
 };
-export const source = (name) => window.VXpack?.[name] || "./art/" + name;
+export const source = (name) =>
+  window.VXpack?.[name] ||
+  "./art/" +
+    name +
+    (["solstice_blender.glb", "solstice_tire.glb"].includes(name)
+      ? "?v=reference2"
+      : "");
 const cache = new Map();
 async function load(name) {
   const [key, ext] = name.split(".");

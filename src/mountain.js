@@ -8,8 +8,8 @@ const { clamp, lerp, smoothstep } = T.MathUtils;
 // Road-safe foothill field. The authored road and shoulders retain full control
 // inside their corridor; the surrounding mesh rises into real, lit ridgelines.
 export function mountainField(track) {
-  const points = Array.from({ length: Math.ceil(track.len / 7) }, (_, i) =>
-    track.at(i * 7),
+  const points = Array.from({ length: Math.ceil(track.len / 6) }, (_, i) =>
+    track.at(i * 6),
   );
   const cx =
     (Math.min(...points.map((p) => p.x)) +
@@ -22,21 +22,43 @@ export function mountainField(track) {
   const cold = track.id === 6;
   const radius = cold ? 690 : 635;
   const seed = cold ? 7.1 : 2.4;
-  const height = (x, z) => {
-    let near = null,
-      d2 = Infinity;
-    for (const p of points) {
-      const d = (x - p.x) ** 2 + (z - p.z) ** 2;
-      if (d < d2) {
-        d2 = d;
-        near = p;
+
+  // Work with continuous road segments, rather than independent sample points.
+  // A spatial index keeps terrain generation bounded without creating any
+  // height discontinuity: a segment can only matter inside its influence radius.
+  const influence = 280;
+  const size = 56;
+  const bins = new Map();
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i],
+      b = points[(i + 1) % points.length];
+    const dx = b.x - a.x,
+      dz = b.z - a.z;
+    const inv = 1 / Math.max(0.0001, dx * dx + dz * dz);
+    const segment = { x: a.x, y: a.y, z: a.z, dx, dy: b.y - a.y, dz, inv };
+    for (
+      let bx = Math.floor((Math.min(a.x, b.x) - influence) / size);
+      bx <= Math.floor((Math.max(a.x, b.x) + influence) / size);
+      bx++
+    )
+      for (
+        let bz = Math.floor((Math.min(a.z, b.z) - influence) / size);
+        bz <= Math.floor((Math.max(a.z, b.z) + influence) / size);
+        bz++
+      ) {
+        const key = bx * 4096 + bz;
+        if (!bins.has(key)) bins.set(key, []);
+        bins.get(key).push(segment);
       }
-    }
-    const d = Math.sqrt(d2),
-      dx = x - cx,
+  }
+  let maxLinks = 0;
+  for (const list of bins.values()) maxLinks = Math.max(maxLinks, list.length);
+  const levels = new Float32Array(maxLinks),
+    distances = new Float32Array(maxLinks);
+
+  const height = (x, z) => {
+    const dx = x - cx,
       dz = z - cz;
-    const valley = near.y - lerp(11.8, 8.1, smoothstep(d, 14, 42));
-    if (d < 39) return valley;
     const ridgeX = cold ? 0.78 : 0.56,
       ridgeZ = cold ? -0.56 : -0.82;
     const across = (dx * ridgeX + dz * ridgeZ) / 115;
@@ -55,14 +77,58 @@ export function mountainField(track) {
     const taper = 1 - smoothstep(border, radius * 0.78, radius * 0.995);
     const massif =
       -19 + taper * ((crest + fold ** 3 * (cold ? 70 : 54)) * cuts + broken);
-    return lerp(valley, massif, smoothstep(d, 39, cold ? 205 : 172));
+
+    const key = Math.floor(x / size) * 4096 + Math.floor(z / size);
+    const candidates = bins.get(key);
+    if (!candidates) return massif;
+    let nearest = Infinity,
+      cut = Infinity,
+      used = 0;
+    for (const s of candidates) {
+      const px = x - s.x,
+        pz = z - s.z;
+      const u = clamp((px * s.dx + pz * s.dz) * s.inv, 0, 1);
+      const d2 = (px - u * s.dx) ** 2 + (pz - u * s.dz) ** 2;
+      if (d2 > influence * influence) continue;
+      const d = Math.sqrt(d2),
+        y = s.y + u * s.dy;
+      nearest = Math.min(nearest, d);
+      levels[used] = y;
+      distances[used++] = d;
+      // Separate lower envelope protects every road strand, even where
+      // another loop at a different elevation falls inside the same valley.
+      cut = Math.min(
+        cut,
+        y - 10.8 + 0.12 * d + 0.0034 * Math.max(0, d - 20) ** 2,
+      );
+    }
+
+    const end = cold ? 218 : 186;
+    if (nearest >= end) return Math.min(massif, cut);
+    // Blend plausible adjacent elevations across switchbacks and saddles.
+    // The wide foothill blend avoids the old Voronoi walls, without lowering
+    // or modifying the authored drivable road itself.
+    const width = lerp(11, 61, smoothstep(nearest, 9, 95));
+    let ySum = 0,
+      wSum = 0;
+    for (let i = 0; i < used; i++) {
+      const w = 1 - smoothstep(distances[i] - nearest, 0, width);
+      ySum += w * w * levels[i];
+      wSum += w * w;
+    }
+    const valley =
+      ySum / Math.max(0.0001, wSum) -
+      lerp(12.1, 8.3, smoothstep(nearest, 13, 44));
+    return Math.min(cut, lerp(valley, massif, smoothstep(nearest, 34, end)));
   };
   return { height, cx, cz, radius, cold, seed };
 }
 
 export function mountainMesh(scene, track, quality) {
   const f = mountainField(track);
-  const cells = [72, 88, 104, 124, 146][quality] || 104;
+  // Preserve the corridor's sampling density even on Very Low; saves more
+  // geometry by not drawing the overlapping distant annulus (see nature.js).
+  const cells = [78, 88, 102, 116, 132][quality] || 102;
   const geo = new T.PlaneGeometry(f.radius * 2, f.radius * 2, cells, cells);
   geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position,
@@ -72,6 +138,22 @@ export function mountainMesh(scene, track, quality) {
       z = p.getZ(i) + f.cz;
     p.setXYZ(i, x, f.height(x, z), z);
     uv.setXY(i, x / 21, z / 21);
+  }
+  // Cap remaining silhouette spikes at coarse LODs. The two directional
+  // sweeps form a lower envelope: no road-safe point is ever raised.
+  const row = cells + 1;
+  const rise = ((f.radius * 2) / cells) * 1.58;
+  for (let i = 0; i < p.count; i++) {
+    let y = p.getY(i);
+    if (i % row) y = Math.min(y, p.getY(i - 1) + rise);
+    if (i >= row) y = Math.min(y, p.getY(i - row) + rise);
+    p.setY(i, y);
+  }
+  for (let i = p.count - 1; i >= 0; i--) {
+    let y = p.getY(i);
+    if ((i + 1) % row) y = Math.min(y, p.getY(i + 1) + rise);
+    if (i + row < p.count) y = Math.min(y, p.getY(i + row) + rise);
+    p.setY(i, y);
   }
   geo.computeVertexNormals();
   const col = [],

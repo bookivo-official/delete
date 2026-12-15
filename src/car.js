@@ -99,7 +99,7 @@ function bakeParts(root, keep = [], flat = false) {
       }),
     );
 }
-import { fleet, tall, formula } from "./fleet.js";
+import { BLENDER_APEX_ID, fleet, tall, formula } from "./fleet.js";
 import { art } from "./assets.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 const sides = [-1, 1],
@@ -1086,7 +1086,9 @@ export function car(id, style = {}, cheap = false, low = false) {
     rim: [metal(0x636771, 0.88, 0.26), dark, metal(0xf5af44)][style.wheel || 0],
   };
   if (!id && art.concept && !cheap) concept(body, m, style);
-  else if (id === 8) {
+  else if (id === 8)
+    referenceSolstice(body, fleet[id], m, style, !cheap && !low);
+  else if (id === BLENDER_APEX_ID) {
     if (
       cheap ||
       !art.solstice_blender ||
@@ -1100,7 +1102,11 @@ export function car(id, style = {}, cheap = false, low = false) {
   else if (open) singleSeater(body, id, m, style);
   else shell(body, id, m, style, cheap, !cheap && !low);
   const wing = new T.Group();
-  if (style.wing && !open && (id !== 8 || style.wing === 2)) {
+  if (
+    style.wing &&
+    !open &&
+    ((id !== 8 && id !== BLENDER_APEX_ID) || style.wing === 2)
+  ) {
     for (let s of sides) box(wing, dark, s * 0.57, 0, 0, 0.042, 0.245, 0.092);
     piece(
       wing,
@@ -1133,7 +1139,11 @@ export function car(id, style = {}, cheap = false, low = false) {
       new T.MeshBasicMaterial({ map: new T.CanvasTexture(plate) }),
       0,
       tall(id) ? 0.633 : 0.428,
-      id === 8 ? -l / 2 - 0.138 : id ? -l / 2 - 0.069 : -1.917,
+      id === 8 || id === BLENDER_APEX_ID
+        ? -l / 2 - 0.138
+        : id
+          ? -l / 2 - 0.069
+          : -1.917,
     ).rotation.y = Math.PI;
   }
   for (let s of sides)
@@ -1161,7 +1171,7 @@ export function car(id, style = {}, cheap = false, low = false) {
         (f * wb) / 2 + (id === 0 ? 0.09 : 0),
       );
       if (
-        id !== 8 ||
+        id !== BLENDER_APEX_ID ||
         cheap ||
         style.rim ||
         !art.solstice_tire ||

@@ -1,5 +1,6 @@
 import * as T from "three";
 import { car } from "./car.js";
+import { BLENDER_APEX_ID } from "./fleet.js";
 import { studio, environment } from "./world.js";
 import { mix, clamp } from "./track.js";
 import { tireSmoke } from "./smoke.js";
@@ -73,6 +74,12 @@ export function showroom(i, p) {
   let key = i + JSON.stringify(p.styles[i]);
   if (showroomKey === key) return;
   showroomKey = key;
+  // The Apex uses a neutral display setup so the large upright haze planes
+  // cannot overlap and obscure the artist-authored orange body.
+  const cleanPaintView = i === BLENDER_APEX_ID;
+  for (const pane of room.userData.studioHaze) pane.visible = !cleanPaintView;
+  room.userData.garageRim.color.setHex(cleanPaintView ? 0xeaf0ff : 0x59caff);
+  room.userData.garageRim.intensity = cleanPaintView ? 0.85 : 2.3;
   if (vehicle) {
     release(vehicle.root);
     room.remove(mirror);
@@ -207,6 +214,8 @@ export function draw(dt, page, p, r, lights) {
       innerHeight,
     );
     renderer.render(room, cam);
+    if (import.meta.env.DEV)
+      window.vxGarageProbe = { camera: cam, room, renderer };
     return;
   }
   cam.clearViewOffset();

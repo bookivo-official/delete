@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { track } from "./src/track.js";
 import { Race } from "./src/race.js";
-import { defaults, stats, reward, load, key } from "./src/data.js";
+import { cars, defaults, stats, reward, load, key } from "./src/data.js";
 let p = defaults(),
   completed = 0;
 for (let i = 0; i < 7; i++) {
@@ -59,7 +59,7 @@ for (let i = 0; i < 7; i++) {
       completed++;
     }
 }
-for (let id = 0; id < 25; id++) {
+for (let id = 0; id < cars.length; id++) {
   let a = stats(id),
     b = stats(id, [1, 1, 1, 1, 1, 1]);
   for (let k of ["max", "a", "h", "b", "g", "n"]) assert.ok(b[k] > a[k]);
@@ -92,12 +92,12 @@ legacy.owned = [0, 3];
 legacy.cash = 7890;
 global.localStorage = { getItem: () => JSON.stringify(legacy) };
 const migrated = load();
-assert.equal(migrated.styles.length, 25);
+assert.equal(migrated.styles.length, cars.length);
 assert.equal(migrated.cash, 7890);
 assert.equal(migrated.car, 3);
 assert(migrated.owned.includes(3));
 const speeds = new Set();
-for (let i = 0; i < 25; i++) {
+for (let i = 0; i < cars.length; i++) {
   const simulate = (weather) => {
     const event = new Race(
       track(2),
@@ -115,7 +115,41 @@ for (let i = 0; i < 25; i++) {
   speeds.add(dry.toFixed(2));
   assert(simulate(5) < dry);
 }
-assert.equal(speeds.size, 25);
+assert.equal(speeds.size, cars.length - 1); // Apex intentionally shares SV spec.
+assert.equal(cars.length, 26);
+assert.equal(cars[25][10], 0);
+assert(defaults().owned.includes(25));
+const { name: oldName, ...oldSpec } = stats(8),
+  { name: newName, ...newSpec } = stats(25);
+assert.notEqual(oldName, newName);
+assert.deepEqual(oldSpec, newSpec);
+for (const version of [2, 3]) {
+  const source = defaults();
+  source.version = version;
+  source.styles.length = version === 2 ? 25 : 26;
+  source.car = version === 2 ? 8 : 25;
+  source.owned = version === 2 ? [0, 8, 18] : [0, 8, 18, 25];
+  source.cash = 1842;
+  source.styles[8].paint = 11;
+  source.styles[8].u[0] = 3;
+  source.settings.Quality = 0;
+  source.records = { 2: { best: 18 } };
+  source.history = [{ car: 8, note: "legacy" }];
+  if (version === 3) source.styles[25].paint = 9;
+  global.localStorage = { getItem: () => JSON.stringify(source) };
+  const next = load();
+  assert.equal(next.version, 3);
+  assert.equal(next.styles.length, 26);
+  assert.equal(next.cash, 1842);
+  assert.equal(next.car, source.car);
+  assert(next.owned.includes(18) && next.owned.includes(25));
+  assert.equal(next.styles[8].paint, 11);
+  assert.equal(next.styles[8].u[0], 3);
+  assert.equal(next.settings.Quality, 0);
+  assert.deepEqual(next.records, source.records);
+  assert.deepEqual(next.history, source.history);
+  if (version === 3) assert.equal(next.styles[25].paint, 9);
+}
 let profile = defaults();
 let resetLap = new Race(track(2), 1, 1, 1, 0, profile);
 resetLap.reset();
@@ -125,5 +159,5 @@ assert(resetLap.done);
 reward(profile, resetLap);
 assert(!profile.records[2]);
 console.log(
-  "Migration, 25 launch speeds, snow grip and invalid time checks passed",
+  "8/25/26-slot migration, 26 launches, snow grip and invalid time checks passed",
 );

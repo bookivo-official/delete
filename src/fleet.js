@@ -1,3 +1,5 @@
+export const BLENDER_APEX_ID = 25;
+const SOLSTICE_LIMITS_ID = 8;
 // Wheelbase, body length, width, height, hood line, rear glass, windscreen,
 // tire radius, engine family, driven axle, torque (Nm), redline, paint, design.
 export const fleet = [
@@ -402,9 +404,11 @@ export const fleet = [
     "retro",
   ],
 ];
+fleet[BLENDER_APEX_ID] = [...fleet[SOLSTICE_LIMITS_ID]];
 export const formula = (i) => i >= 11 && i <= 13;
 export const tall = (i) => i === 3 || (i >= 17 && i <= 20);
 export function mechanics(i) {
+  if (i === BLENDER_APEX_ID) i = SOLSTICE_LIMITS_ID;
   let [
       wheelbase,
       length,
