@@ -43,6 +43,8 @@ export async function prepare(id, progress) {
     );
   if ([2, 6].includes(id))
     list.push(
+      "alps.webp",
+      "conifers.webp",
       "fern_02.glb",
       "fern_02.webp",
       "fir_tree_01.webp",

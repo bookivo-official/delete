@@ -294,7 +294,7 @@ export function environment(t, settings, options) {
     map: road,
     normalMap: normal || null,
     normalScale: new T.Vector2(0.42, 0.42),
-    color: night ? 0x7e869a : 0xc5c6c9,
+    color: night ? 0x7e869a : id === 2 ? 0xa3a29f : 0xc5c6c9,
   });
   // Separate shoulder and running surface to avoid coplanar flicker on banks.
   const edge = wild ? 6.8 : 7.82;
@@ -308,12 +308,21 @@ export function environment(t, settings, options) {
     map: green || null,
     color: id === 1 ? 0xe6ac75 : 0x91a567,
   });
+  const highwayGold =
+    id === 2 && new T.MeshLambertMaterial({ color: 0xffbd35 });
+  const highwayWhite =
+    id === 2 && new T.MeshLambertMaterial({ color: 0xf7f1dc });
+  if (id === 2 || wild) {
+    steel.color.set(0x626b6e);
+    steel.roughness = 0.52;
+    grass.color.set(wild ? 0x87926d : 0xa1a074);
+  }
   if (rural && !wild)
     for (let s of [-1, 1])
-      strip(0.08 * s, 0.205 * s, 0.018, 0.018, basic(0xffb327));
+      strip(0.08 * s, 0.205 * s, 0.018, 0.018, highwayGold || basic(0xffb327));
   for (let side of [-1, 1]) {
     let a = side;
-    if (!wild) strip(7.42 * a, 7.58 * a, 0.022, 0.022, white);
+    if (!wild) strip(7.42 * a, 7.58 * a, 0.022, 0.022, highwayWhite || white);
     if (rural) {
       strip(9.84 * a, 9.84 * a, 0.44, 0.75, steel);
       strip(9.78 * a, 10 * a, 0.75, 0.75, steel);

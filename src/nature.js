@@ -1,3 +1,4 @@
+import { photoCrown, vergeGeometry } from "./valley.js";
 import * as T from "three";
 import { mesh, box, metal, basic } from "./car.js";
 import { art } from "./assets.js";
@@ -19,7 +20,7 @@ function ridges(x, z) {
   }
   return h;
 }
-function horizon(scene, t, q) {
+function horizon(scene, t, q, backdrop) {
   const desert = t.id === 1,
     coast = t.id === 3;
   const sectors = 120 + q * 42,
@@ -41,6 +42,7 @@ function horizon(scene, t, q) {
         Math.min(1, u * 5) * 96 -
         82;
       if (desert) y = Math.floor(y / 11) * 10 + (y % 11) * 0.44;
+      if (!desert && !coast && backdrop) y = y * 0.36 - 18;
       if (coast) y = x > 0 ? y * 0.48 : -45;
       let n = j * (sectors + 1) + i;
       p.setXYZ(n, x + 209, y, z + 158);
@@ -155,15 +157,20 @@ function distantCrown(branch) {
   ];
 }
 function branches(kind, detail) {
+  const crownBase = [0.12, 0.29, 0.075, 0.19][kind];
+  const fullness = [1, 0.82, 1.15, 0.91][kind];
   let verts = [],
     uv = [],
     index = [],
     n = detail ? 42 : 21;
   for (let i = 0; i < n; i++) {
     let p = i / n,
-      y = 0.11 + 0.88 * p,
+      y = crownBase + (0.965 - crownBase) * p,
       a = i * 2.399 + kind,
-      r = (0.068 + (1 - p) * 0.152) * (0.83 + random(i * 7 + kind) * 0.58);
+      r =
+        fullness *
+        (0.038 + (1 - p) * 0.205) *
+        (0.67 + random(i * 7 + kind) * 0.78);
     let b = verts.length / 3,
       h = 0.09 + random(i) * 0.097;
     for (let [u, v] of [
@@ -176,7 +183,7 @@ function branches(kind, detail) {
         length = v * r;
       verts.push(
         Math.sin(a) * length + Math.cos(a) * w,
-        y + v * h * (kind ? 0.36 : 0.67) + w * 0.62,
+        y + v * h * [0.62, 0.42, -0.25, 0.76][kind] + w * 0.62,
         Math.cos(a) * length - Math.sin(a) * w,
       );
       uv.push(u, v);
@@ -233,25 +240,36 @@ export function terrain(scene, t, q, settings) {
   let alpine = t.id === 2 || t.id === 6,
     desert = t.id === 1;
   if (alpine || desert || t.id === 3)
-    horizon(scene, t, settings.Terrain ? q : 0);
+    horizon(scene, t, settings.Terrain ? q : 0, settings.Terrain && art.alps);
   if (!alpine && !desert) return;
+  const variants = [0, 1, 2, 3];
   const density = settings.Vegetation ? (q < 1 ? 1 : 2 + q) : 0;
   let trunk = new T.CylinderGeometry(0.006, 0.021, 1, 6).translate(0, 0.46, 0),
     wood = new T.MeshLambertMaterial({
       color: 0x997e60,
       map: art.bark || null,
     });
-  let crowns = [0, 1].map(
+  const photo = alpine && art.conifers;
+  const photoLeaves =
+    photo &&
+    new T.MeshLambertMaterial({
+      map: photo,
+      color: 0xffffff,
+      alphaTest: 0.43,
+      side: T.DoubleSide,
+    });
+  let crowns = (alpine && density ? variants : []).map(
     (i) =>
+      photoLeaves ||
       new T.MeshLambertMaterial({
         map: branchMap(i),
-        color: 0x87a883,
+        color: [0x8fa881, 0x819875, 0x759375, 0xa1aa73][i],
         alphaTest: 0.34,
         side: T.DoubleSide,
       }),
   );
   let wind = { value: 0 };
-  for (let m of crowns)
+  for (let m of new Set(crowns))
     m.onBeforeCompile = (shader) => {
       shader.uniforms.wind = wind;
       shader.vertexShader =
@@ -262,17 +280,40 @@ export function terrain(scene, t, q, settings) {
         );
     };
   scene.userData.wind = wind;
-  const distant = distantCrown(crowns[0].map);
+  const distant = crowns.map(({ map }, i) =>
+    photo ? [photoCrown(i, false), photoLeaves] : distantCrown(map),
+  );
+  const grassShape = alpine && density && q > 0 ? vergeGeometry(random) : null;
+  const verge =
+    grassShape &&
+    new T.MeshLambertMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      color: t.id === 6 ? 0xaab485 : 0xe7c485,
+    });
   let boulder = scanned("rock_07"),
     fern = scanned("fern_02"),
-    leaves = [branches(0, q >= 2), branches(1, q >= 3)];
+    leaves = crowns.map((_, i) =>
+      photo ? photoCrown(i, q >= 2) : branches(i, q >= 2),
+    );
   let centers = Array.from({ length: Math.ceil(t.len / 6) }, (_, i) =>
     t.world(i * 6),
   );
+  const slopePoint = (s, side, offset, sink = 0) => {
+    const p = t.world(s, side * offset);
+    p.y =
+      mix(
+        t.world(s, side * 9.96, -0.18).y,
+        t.world(s, side * 33, -6).y,
+        clamp((offset - 9.96) / (33 - 9.96), 0, 1),
+      ) - sink;
+    return p;
+  };
   let safe = (p, d) =>
     !centers.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < (10 + d) ** 2);
   for (let chunk = 0; chunk < t.len; chunk += 140) {
-    let trees = [[], []],
+    let trees = crowns.map(() => []),
+      tufts = [],
       logs = [],
       rocks = [],
       plants = [];
@@ -281,9 +322,11 @@ export function terrain(scene, t, q, settings) {
         let rand = (i) => random(n * s + i * 31.879),
           x = 11.5 + rand(2) * 4;
         if (t.id === 2 && n > 295 && n < 419) continue;
-        if (rand(1) > 0.53 && boulder) {
-          let p = t.world(n, s * (x + 2), -0.72),
-            size = 1 + rand(3) * 6;
+        if (rand(1) > (alpine ? 0.64 : 0.53) && boulder) {
+          let p = alpine
+              ? slopePoint(n, s, x + 2, 0.29)
+              : t.world(n, s * (x + 2), -0.72),
+            size = 0.9 + rand(3) * (alpine ? 4.7 : 6);
           if (safe(p, size * 0.47))
             rocks.push([
               p,
@@ -294,36 +337,54 @@ export function terrain(scene, t, q, settings) {
             ]);
         }
         if (!alpine) continue;
+        if (verge)
+          for (let b = 0; b < q + 1; b++) {
+            const edge = t.id === 6 ? 7.07 : 8.12;
+            tufts.push([
+              t.world(
+                n + rand(45 + b) * 3.4,
+                s * (edge + rand(57 + b) * (9.55 - edge)),
+                -0.012,
+              ),
+              0.65 + rand(b + 71) * 0.6,
+              0.2 + rand(b + 32) * 0.65,
+              0.85,
+              rand(73 + b) * 6.28,
+            ]);
+          }
         if (q > 0 && fern && density && rand(14) > 0.35)
-          plants.push([t.world(n, s * 10.9, 0.021), 1.6, 0.95, 1.6, n]);
+          plants.push([slopePoint(n, s, 10.9, -0.015), 1.6, 0.95, 1.6, n]);
         for (let j = 0; j < density; j++) {
-          let offset = x + j * 5.3,
-            p = t.world(
-              n + rand(j) * 4,
-              s * offset,
-              -0.79 - (offset - 11) * 0.26,
-            ),
-            h = 4 + rand(j + 8) * 11;
+          let offset = x + j * (15.7 / Math.max(3, density - 1)),
+            p = slopePoint(n + rand(j) * 4, s, offset, 0.15),
+            h =
+              (6.5 + rand(j + 8) * 14) *
+              (0.86 + 0.14 * Math.cos(n * 0.041 + s));
           if (!safe(p, 1.8) || rand(j + 15) < 0.23) continue;
-          let row = [p, h, h, h, rand(j + 9) * 6];
+          const kind = Math.floor(rand(j + 91) * 4);
+          const spread = [1, 0.83, 1.14, 0.9][kind];
+          let row = [p, h * spread, h, h * spread, rand(j + 9) * 6];
           logs.push(row);
-          trees[j % 2].push([
+          trees[kind].push([
             ...row,
-            new T.Color().setHSL(
-              0.235 + rand(j) * 0.074,
-              0.3 + rand(j + 35) * 0.23,
-              0.39 + rand(j + 51) * 0.33,
-            ),
+            photo
+              ? new T.Color().setScalar(0.78 + rand(j + 37) * 0.36)
+              : new T.Color().setHSL(
+                  0.235 + rand(j) * 0.074,
+                  0.3 + rand(j + 35) * 0.23,
+                  0.39 + rand(j + 51) * 0.33,
+                ),
           ]);
         }
       }
     if (boulder) stamp(scene, ...boulder, rocks);
     if (fern) stamp(scene, ...fern, plants, false);
     stamp(scene, trunk, wood, logs);
+    if (verge) stamp(scene, grassShape, verge, tufts, false);
     trees.forEach((rows, i) => {
       if (!rows.length) return;
       const near = stamp(scene, leaves[i], crowns[i], rows, q >= 2);
-      const far = stamp(scene, ...distant, rows, false);
+      const far = stamp(scene, ...distant[i], rows, false);
       far.visible = false;
       near.userData.lod = 1;
       far.userData.lod = 2;

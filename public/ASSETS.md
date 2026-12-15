@@ -57,3 +57,6 @@ Source clips are unchanged. The game mixes and modulates them at runtime. Adapta
 ## Asset sourcing guide for Astra
 
 Use [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets) for glTF references, [Sketchfab](https://sketchfab.com/) for cars, [Poly Haven](https://polyhaven.com/) for scans and lighting, [ambientCG](https://ambientcg.com/) for materials, [OpenGameArt](https://opengameart.org/) and [Freesound](https://freesound.org/) for audio and [Kenney](https://kenney.nl/assets) for props. Check each item's license, author, trademark exclusions, adaptation and redistribution terms before importing. Only Khronos, Poly Haven and OpenGameArt supplied the external game art and sound in this build.
+
+- `alps.webp`: original AI-generated distant alpine panorama; nearby track scenery uses existing 3D assets.
+- `conifers.webp`: original AI-generated, alpha-matted evergreen texture atlas.

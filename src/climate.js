@@ -1,3 +1,4 @@
+import { skyline } from "./valley.js";
 import * as T from "three";
 import { art } from "./assets.js";
 import { mesh } from "./car.js";
@@ -24,7 +25,8 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
     rain = weather === 2 || weather === 3,
     snow = weather === 5;
   let [hem, sun, edge] = scene.children.filter((obj) => obj.isLight),
-    phase = o.Time || [5, 4, 2, 3, 5, 2, 1][t.id];
+    phase = o.Time || [5, 4, 3, 3, 5, 2, 1][t.id];
+  const alpine = t.id === 2 || t.id === 6;
   const lightSky = art.sky,
     sky = dome.material;
   let original = sky.map;
@@ -32,6 +34,7 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
     sky.map = lightSky;
     original.dispose();
   }
+  const panorama = alpine && settings.Terrain ? skyline(dome, t.id) : null;
   let stars = new T.BufferGeometry();
   let list = [];
   for (let i = 0; i < 900; i++)
@@ -110,6 +113,8 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
       cloud = weather ? 0.47 : 1;
     let center = t.world(r.me.s + 16, r.me.x);
     sun.position.set(60 * Math.cos(a), 80 * elevation, 35).add(center);
+    if (alpine)
+      sun.position.set(81 * Math.cos(a), 24 + 46 * elevation, 33).add(center);
     sun.target.position.copy(center);
     sun.color.set(0xfff8f1).lerp(new T.Color(0xff8b46), warmth);
     sun.intensity = day * cloud * (1.15 + elevation * 1.21);
@@ -123,6 +128,11 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
       day,
     );
     if (!weather) ambient.lerp(new T.Color(0xff9462), warmth * day * 0.84);
+    if (alpine) {
+      sun.color.set(0xfff5dd).lerp(new T.Color(0xffad64), warmth);
+      sun.intensity *= 1.23;
+      hem.intensity *= 0.87;
+    }
     sky.color.copy(ambient);
     night.visible = day < 0.3;
     night.position.copy(camera.position);
@@ -138,6 +148,12 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
       [1730, 720, 430, 225, 106, 244][weather] * (settings.Distance ? 1 : 0.68);
     if ([0, 4].includes(t.id) && day < 0.25)
       scene.fog.far = Math.min(420, scene.fog.far);
+    if (alpine && !weather && day > 0.1) {
+      scene.fog.near = 52;
+      scene.fog.far = settings.Distance ? 610 : 405;
+      scene.fog.color.lerp(new T.Color(0x7794a2), day * 0.53);
+    }
+    panorama?.(scene, sun, day, weather, warmth);
     lamps.color.set(day < 0.55 ? 0xffefd0 : 0x79858b);
     windows.forEach((m) => m.color.setScalar(0.59 + (1 - day) * 0.68));
     const distance = Math.min(
