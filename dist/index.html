@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Velocity X • Racing</title>
+    <link rel="icon" href="data:," />
+    <style>body{color:#eef6ff;background:#080b12;margin:0}#intro{align-content:center;justify-items:center;gap:18px;font:italic 800 4vw sans-serif;display:grid;position:fixed;inset:0}#intro i{color:#00dcff}</style>
+    <script type="module" crossorigin src="./assets/index-B3mE0A0Z.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BLHjFPiv.css">
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <main id="ui"></main>
+    <div id="intro">
+      <strong>VELOCITY <i>X</i></strong
+      ><progress max="3" value="0"></progress>
+    </div>
+    <script>
+      document
+        .getElementById("scene")
+        .addEventListener("webglcontextcreationerror", () => {
+          const screen = document.getElementById("intro");
+          screen.style.cssText =
+            "animation:none;font:600 17px sans-serif;padding:32px;text-align:center";
+          screen.textContent =
+            "Velocity X needs WebGL 2. Enable hardware acceleration or open the game in a compatible browser.";
+        });
+    </script>
+  </body>
+</html>

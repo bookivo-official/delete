@@ -1,0 +1,15 @@
+{
+  frames: 102,
+  seconds: 14.072199999999954,
+  fps: 7.177271499836581,
+  hud: 'CIRCUIT\n' +
+    'P8 / 8\n' +
+    'LAP 1 / 2\n' +
+    '0:11.466\n' +
+    'BEST ––:––.––– • CP 0/6\n' +
+    '3 107 KM/H\n' +
+    'NITRO\n' +
+    'CONTACT',
+  size: [ 460, 259 ]
+}
+offline HUD visible []

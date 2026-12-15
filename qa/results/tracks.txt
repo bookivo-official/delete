@@ -1,0 +1,9 @@
+0 [ 0, 51.36279089077842, { geometries: 276, textures: 20, calls: 216 } ]
+1 [ 1, 177.86877120665062, { geometries: 148, textures: 12, calls: 73 } ]
+2 [ 2, 101.07755795731178, { geometries: 149, textures: 12, calls: 77 } ]
+3 [
+  3,
+  178.13496380245087,
+  { geometries: 195, textures: 13, calls: 121 }
+]
+4 [ 4, 146.8627853876665, { geometries: 149, textures: 14, calls: 79 } ]

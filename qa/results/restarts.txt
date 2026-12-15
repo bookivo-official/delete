@@ -1,0 +1,99 @@
+purchase {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 38, textures: 6, calls: 74 },
+  page: 'Home',
+  race: undefined
+}
+reload {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 83, textures: 7, calls: 110 },
+  page: 'Home',
+  race: undefined
+}
+0 {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 210, textures: 21, calls: 137 },
+  page: 'Race',
+  race: -2.8500000000000005
+}
+1 {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 210, textures: 21, calls: 137 },
+  page: 'Race',
+  race: -2.8500000000000005
+}
+2 {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 210, textures: 21, calls: 137 },
+  page: 'Race',
+  race: -2.8500000000000005
+}
+3 {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 210, textures: 21, calls: 137 },
+  page: 'Race',
+  race: -2.8500000000000005
+}
+4 {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 210, textures: 21, calls: 137 },
+  page: 'Race',
+  race: -2.8500000000000005
+}
+5 {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 210, textures: 21, calls: 137 },
+  page: 'Race',
+  race: -2.8500000000000005
+}
+home {
+  car: 1,
+  owned: [ 0, 1 ],
+  cash: 150,
+  paint: 2,
+  xp: 175,
+  engine: 1,
+  geometry: { geometries: 84, textures: 7, calls: 122 },
+  page: 'Home',
+  race: undefined
+}

@@ -1,0 +1,340 @@
+import * as T from "three";
+import { car, mesh, basic } from "./car.js";
+import { studio, environment } from "./world.js";
+import { mix, clamp } from "./track.js";
+const canvas = document.querySelector("canvas");
+let renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: navigator.hardwareConcurrency > 4,
+    powerPreference: "high-performance",
+  }),
+  cam = new T.PerspectiveCamera(36, 1, 0.045, 2500),
+  room = studio(),
+  vehicle,
+  mirror,
+  models = [],
+  world,
+  fx;
+let showroomKey;
+let angle = 0.866,
+  zoom = 1,
+  drag,
+  clock = 0,
+  view = 0,
+  last = 0;
+let ghost,
+  cursor = 0,
+  prior = 0,
+  camDist = 0,
+  camHigh = 0,
+  camLag = 0;
+let look = new T.Vector3();
+function release(o) {
+  let mats = new Set(),
+    gs = new Set();
+  o.traverse((x) => {
+    if (x.isInstancedMesh) x.dispose();
+    if (x.geometry) gs.add(x.geometry);
+    if (x.material) mats.add(x.material);
+  });
+  gs.forEach((g) => g.dispose());
+  mats.forEach((m) => {
+    if (!m.map?.userData.shared) m.map?.dispose();
+    m.dispose();
+  });
+  o.removeFromParent();
+}
+export function resize(s) {
+  renderer.setPixelRatio(
+    (Math.min(devicePixelRatio, [0.64, 0.94, 1.3, 1.8][s.Quality]) * s.Scale) /
+      100,
+  );
+  renderer.setSize(innerWidth, innerHeight, false);
+  cam.aspect = innerWidth / innerHeight;
+  cam.updateProjectionMatrix();
+}
+export function showroom(i, p) {
+  let key = i + JSON.stringify(p.styles[i]);
+  if (showroomKey === key) return;
+  showroomKey = key;
+  if (vehicle) {
+    release(vehicle.root);
+    room.remove(mirror);
+  }
+  vehicle = car(i, p.styles[i]);
+  room.add(vehicle.root);
+  mirror = vehicle.root.clone();
+  mirror.scale.y = -1;
+  mirror.children
+    .filter((o) => o.material?.transparent)
+    .forEach((o) => mirror.remove(o));
+  room.add(mirror);
+}
+export function resetOrbit() {
+  angle = 0.866;
+  zoom = 1;
+}
+export function rotate(d) {
+  angle += d;
+}
+canvas.onpointerdown = (e) => {
+  drag = e.clientX;
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = (e) => {
+  if (drag != null) {
+    angle -= (e.clientX - drag) * 0.009;
+    drag = e.clientX;
+  }
+};
+canvas.onlostpointercapture = () => (drag = null);
+canvas.onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.0006, 0.82, 1.36));
+export const perspective = () => view;
+export function camera() {
+  view = (view + 1) % 4;
+  last = 0;
+  canvas.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 230 });
+  return ["Chase", "Close chase", "Hood", "Driver"][view];
+}
+export function clearRace() {
+  if (world) {
+    release(world.scene);
+    world = null;
+    models = [];
+    fx = [];
+    ghost = null;
+  }
+}
+export function grid(r, p) {
+  clearRace();
+  world = environment(r.t, p.settings.Quality);
+  last = 0;
+  cam.far = p.settings.Quality === 0 ? 410 : 2500;
+  world.dome.scale.setScalar(p.settings.Quality === 0 ? 0.24 : 1);
+  models = r.all.map((c, i) => {
+    let m = car(
+      c.id,
+      i
+        ? { paint: [1, 3, 11, 5, 9, 2, 12][i - 1], wing: i % 2 }
+        : p.styles[c.id],
+      !!i,
+      !p.settings.Quality,
+    );
+    world.scene.add(m.root);
+    return m;
+  });
+  ghost = null;
+  if (r.ghost?.length) {
+    ghost = car(r.me.id, p.styles[r.me.id]).root;
+    let material = new T.MeshBasicMaterial({
+      color: 0x00dbff,
+      transparent: true,
+      opacity: 0.136,
+      depthWrite: false,
+    });
+    ghost.traverse((o) => {
+      if (o.isSprite || o.material?.transparent) o.visible = false;
+      else if (o.isMesh) o.material = material;
+    });
+    world.scene.add(ghost);
+  }
+  prior = 0;
+  cursor = 0;
+  let marks = new T.InstancedMesh(
+    new T.PlaneGeometry(0.21, 1),
+    new T.MeshBasicMaterial({
+      color: 0x090b0f,
+      transparent: true,
+      opacity: 0.66,
+    }),
+    220,
+  );
+  marks.frustumCulled = false;
+  marks.count = 0;
+  world.scene.add(marks);
+  world.marks = marks;
+  fx = Array.from({ length: 48 }, () => {
+    let o = mesh(
+      world.scene,
+      new T.IcosahedronGeometry(1, 0),
+      new T.MeshBasicMaterial({ transparent: true, depthWrite: false }),
+    );
+    o.visible = false;
+    return o;
+  });
+}
+export function draw(dt, page, p, r, lights) {
+  clock += dt;
+  let mobile = cam.aspect < 1.08,
+    garage = page === "Garage";
+  if (!world) {
+    cam.far = 2500;
+    let a = angle + 0.095 * Math.sin(clock * 0.21),
+      dist =
+        (mobile ? 7.45 : Math.min(9.85, Math.max(6.85, 11.55 / cam.aspect))) *
+        Math.min(mobile ? 1.32 : 1.17, zoom);
+    cam.fov = mobile
+      ? Math.max(36, (2 * Math.atan(0.377 / cam.aspect) * 180) / Math.PI)
+      : garage
+        ? 42
+        : 36;
+    cam.position.set(
+      Math.sin(a) * dist,
+      1.74 + 0.13 * Math.cos(clock * 0.35),
+      Math.cos(a) * dist,
+    );
+    cam.lookAt(0, 0.76, 0);
+    cam.setViewOffset(
+      innerWidth,
+      innerHeight,
+      mobile ? 0 : -innerWidth * (garage ? 0.19 : 0.155),
+      -innerHeight * (mobile ? (garage ? -0.18 : -0.058) : 0.048),
+      innerWidth,
+      innerHeight,
+    );
+    renderer.render(room, cam);
+    return;
+  }
+  cam.clearViewOffset();
+  let t = r.t,
+    me = r.me;
+  if (ghost) {
+    let index = r.clock * 10,
+      n = Math.floor(index),
+      a = r.ghost[n],
+      b = r.ghost[n + 1];
+    ghost.visible = !!b && !!a && Math.abs(a[0] - me.s) > 3;
+    if (ghost.visible) {
+      let s = mix(a[0], b[0], index - n);
+      ghost.position.copy(t.world(s, mix(a[1], b[1], index - n), 0.065));
+      ghost.rotation.set(-t.at(s).slope, t.at(s).a - a[2], 0, "YXZ");
+    }
+  }
+  models.forEach(
+    ({ root, body, wheels, led, tail, beam, lamps, shadow }, i) => {
+      let c = r.all[i],
+        at = t.at(c.s);
+      root.visible = !i
+        ? view !== 3
+        : !c.finish &&
+          Math.abs(c.s - me.s) < (p.settings.Quality ? 210 : 110) &&
+          !(c.s < me.s && c.s > me.s - 10 && Math.abs(c.x - me.x) < 1.8);
+      if (!root.visible) return;
+      for (let { sprite, back } of lamps) {
+        sprite.visible = back || (!i && lights);
+        sprite.material.opacity = back ? (c.brake ? 0.96 : 0.44) : 0.68;
+      }
+      shadow.position.x = -0.16 - Math.sin(at.a) * 0.17;
+      root.position.copy(t.world(c.s, c.x, 0.063));
+      root.rotation.set(
+        -at.slope,
+        at.a - c.slide - Math.atan2(c.side, Math.abs(c.v) + 12),
+        0,
+        "YXZ",
+      );
+      body.rotation.set(-c.pitch, 0, c.tilt);
+      wheels.forEach(({ pivot, o, f }) => {
+        pivot.rotation.y = f > 0 ? -c.steer * 0.38 : 0;
+        o.rotation.x = c.wheel;
+      });
+      led.color.setHex(i || lights ? 0xffffff : 0x58718e);
+      tail.color.setHex(c.brake ? 0xff6474 : 0xd60012);
+      beam.visible = !!(lights && !i);
+    },
+  );
+  let speed = Math.max(0, me.v) / 90;
+  let dist = [7.65, 5.72, -0.84, -0.16][view],
+    height = [3.28, 1.96, 1.13, 1.17][view];
+  if (me.id === 3 && view >= 2) height += 0.32;
+  let ease = last ? Math.min(1, dt * 9) : 1;
+  camDist = mix(camDist, dist, ease);
+  camHigh = mix(camHigh, height, ease);
+  camLag = mix(camLag, me.side * 0.047, ease);
+  let goal = t.world(
+    me.s - camDist,
+    clamp(me.x - (view < 2 ? camLag : 0), -8.75, 8.75),
+    camHigh + (me.boost && view < 2 ? 0.17 : 0),
+  );
+  let target = t.world(
+    me.s + (view < 2 ? 10 : 26),
+    clamp(me.x + me.side * 0.32, -8.5, 8.5),
+    view < 2 ? 0.74 : 1,
+  );
+  let smooth = last ? 1 - Math.exp(-dt * p.settings.Camera * 0.12) : 1;
+  // Smooth the look direction independently of forward motion and frame rate.
+  if (last && dt) look.add(goal.clone().sub(cam.position));
+  cam.position.copy(goal);
+  look.lerp(target, dt ? Math.max(smooth, view >= 2 ? 0.65 : 0.25) : 0);
+  if (p.settings.Shake && r.impact > 0)
+    cam.position.y += Math.sin(clock * 77) * r.impact * 0.22;
+  cam.lookAt(look);
+  cam.fov = mix(
+    cam.fov,
+    (mobile ? Math.max(0, 1 - cam.aspect) * 42 : 0) +
+      [55, 61, 69, 76][view] +
+      speed * 9 +
+      (me.boost ? 10 : 0),
+    last ? Math.min(1, dt * 5) : 1,
+  );
+  cam.setViewOffset(
+    innerWidth,
+    innerHeight,
+    0,
+    p.settings.Touch || matchMedia("(pointer:coarse)").matches
+      ? innerHeight * 0.081
+      : 0,
+    innerWidth,
+    innerHeight,
+  );
+  cam.updateProjectionMatrix();
+  last = 1;
+  world.dome.position.copy(cam.position);
+  if (r.drifting && me.s - prior > 0.34) {
+    let len = Math.min(me.s - prior, 5),
+      a = t.at(me.s - 1.6),
+      o = new T.Object3D();
+    for (let side of [-1, 1]) {
+      o.position.copy(t.world(me.s - 1.4 - len / 2, me.x + side * 0.91, 0.059));
+      o.rotation.set(
+        -Math.PI / 2 - a.slope,
+        a.a - Math.atan2(me.side, me.v),
+        0,
+        "YXZ",
+      );
+      o.scale.y = len + 0.24;
+      o.updateMatrix();
+      world.marks.setMatrixAt(cursor++ % 220, o.matrix);
+    }
+    world.marks.count = Math.min(cursor, 220);
+    world.marks.instanceMatrix.needsUpdate = true;
+    prior = me.s;
+  }
+  if (!r.drifting) prior = me.s;
+  if (dt && (r.drifting || me.boost || r.impact > 0 || Math.abs(me.x) > 7.6)) {
+    let o = fx.find((o, i) => !o.visible && i < 8 + 12 * p.settings.Quality);
+    if (o) {
+      o.visible = true;
+      o.life = 0.54;
+      o.position.copy(
+        t.world(me.s - 2.2, me.x + (Math.random() > 0.5 ? 1 : -1) * 0.82, 0.38),
+      );
+      o.material.color.setHex(
+        me.boost ? 0x06ddff : r.impact > 0 ? 0xff9e15 : 0xcbd4dc,
+      );
+      o.small = me.boost || r.impact > 0;
+    }
+  }
+  for (let o of fx)
+    if (o.visible) {
+      o.life -= dt;
+      o.position.y += dt;
+      o.scale.setScalar(o.small ? 0.1 : 0.65 - o.life);
+      o.material.opacity = o.life;
+      o.visible = o.life > 0;
+    }
+  renderer.render(world.scene, cam);
+}
+export const memory = () => ({
+  ...renderer.info.memory,
+  calls: renderer.info.render.calls,
+});
