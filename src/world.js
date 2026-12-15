@@ -631,7 +631,7 @@ export function environment(t, settings, options) {
     dome,
     update(camera, race, dt) {
       const light = updateClimate(camera, race, dt);
-      scene.userData.animateForest?.(camera, dt);
+      scene.userData.animateForest?.(camera, dt, race);
       return light;
     },
   };

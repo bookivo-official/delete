@@ -401,6 +401,7 @@ export function terrain(scene, t, q, settings) {
             specimen * spread,
             rand(j + 9) * 6,
           ];
+          row.openingTree = { s: at, side: s, offset, p };
           if (!hasPhoto(kind)) logs.push(row);
           if (offset < 26)
             forestTrees.push({
@@ -420,6 +421,7 @@ export function terrain(scene, t, q, settings) {
                   0.3 + rand(j + 35) * 0.23,
                   0.39 + rand(j + 51) * 0.33,
                 ),
+            row.openingTree,
           ]);
         }
       }
@@ -431,6 +433,9 @@ export function terrain(scene, t, q, settings) {
       if (!rows.length) return;
       const near = stamp(scene, leaves[i], crowns[i], rows, q >= 2);
       const far = stamp(scene, ...distant[i], rows, false);
+      near.userData.openingTrees = rows.map((row) => row[6]);
+      far.userData.openingTrees = near.userData.openingTrees;
+
       far.visible = false;
       near.userData.lod = 1;
       far.userData.lod = 2;

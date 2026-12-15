@@ -363,6 +363,15 @@ export function draw(dt, page, p, r, lights) {
   }
   if (!r.drifting) prior = me.s;
   world.auto = world.update(cam, r, dt);
+  if (import.meta.env.DEV) {
+    window.vxWildlifeCamera = {
+      camera: cam,
+      renderer,
+      scene: world.scene,
+      race: r,
+      view,
+    };
+  }
   fx(dt, p.settings, r, models[0], cam);
   renderer.render(world.scene, cam);
 }

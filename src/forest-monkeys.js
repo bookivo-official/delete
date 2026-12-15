@@ -181,3 +181,29 @@ export function createMonkeys(scene, stops, quality) {
     }
   };
 }
+
+export function createFeaturedMonkey(scene, stop, q) {
+  const actor = makeMonkey(scene, q >= 2);
+  actor.g.name = "Roadside macaque";
+  actor.g.scale.setScalar(1.48);
+  const d = new T.Vector3().subVectors(stop.b, stop.a);
+  let now = 0,
+    elapsed = 0;
+  return (s, dt) => {
+    const step = Math.max(0, Math.min(0.15, dt || 0));
+    now += step;
+    const g = actor.g;
+    g.visible = Number.isFinite(s) && s > stop.start - 46 && s < stop.end + 2;
+    if (!g.visible) {
+      elapsed = 0;
+      return;
+    }
+    if (s > stop.start - 29 || elapsed > 0) elapsed += step;
+    if (elapsed > 5.4 && s < stop.start - 12) elapsed = 0;
+    const u = smooth((elapsed - 0.1) / 1.0);
+    g.position.copy(stop.a).lerp(stop.b, u);
+    g.position.y += 4 * u * (1 - u) * 0.87;
+    g.rotation.y = Math.atan2(d.x, d.z);
+    actor.pose(u, u > 0.01 && u < 0.995, now);
+  };
+}

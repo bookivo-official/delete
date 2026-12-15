@@ -1,6 +1,6 @@
 import * as T from "three";
-import { createBirds } from "./forest-birds.js";
-import { createMonkeys } from "./forest-monkeys.js";
+import { createBirds, createFeaturedBird } from "./forest-birds.js";
+import { createMonkeys, createFeaturedMonkey } from "./forest-monkeys.js";
 
 const smooth = T.MathUtils.smoothstep;
 // A shared road-corridor check keeps every encounter at the same side of the
@@ -240,6 +240,94 @@ export function createFallingLeaves(scene, source, quality, settings) {
   };
 }
 
+// Install real lower branch extensions on tree stems so the early encounters
+// can be seen below the dense crowns from the standard chase camera.
+function featuredPair(scene, track, trees, target, forMonkey) {
+  const shelf = 10.67;
+  const axis = Array.from({ length: Math.ceil(track.len / 3) }, (_, i) =>
+    track.at(i * 3),
+  );
+  const safe = (p) =>
+    !axis.some((r) => (r.x - p.x) ** 2 + (r.z - p.z) ** 2 < 10.2 ** 2);
+  const candidates = trees.filter(
+    (t) => t.s > target - 17 && t.s < target + 24 && t.offset < 16.9,
+  );
+  const contact = (t) => {
+    const reach = track.world(t.s, t.side * shelf, forMonkey ? 3.45 : 4.05);
+    return reach;
+  };
+  let best = null,
+    rank = Infinity;
+  for (const a of candidates)
+    for (const b of candidates) {
+      const ds = b.s - a.s;
+      if (
+        a.side !== b.side ||
+        ds < (forMonkey ? 4.1 : 8) ||
+        ds > (forMonkey ? 8.8 : 16)
+      )
+        continue;
+      const low = contact(a),
+        high = contact(b);
+      if (
+        ![0, 0.2, 0.4, 0.6, 0.8, 1].every((x) =>
+          safe(low.clone().lerp(high, x)),
+        )
+      )
+        continue;
+      if (
+        forMonkey &&
+        (low.distanceTo(high) > 10.8 || Math.abs(low.y - high.y) > 2)
+      )
+        continue;
+      const cost =
+        Math.abs(a.s - target) +
+        Math.abs(ds - (forMonkey ? 6 : 12)) * 0.7 +
+        (a.offset + b.offset - 24) * 0.95;
+      if (cost < rank) {
+        rank = cost;
+        best = { a: low, b: high, start: a.s, end: b.s, trees: [a, b] };
+      }
+    }
+  if (!best) return null;
+  const bark = new T.MeshLambertMaterial({ color: 0x4a3d31 });
+  const fork = new T.MeshLambertMaterial({ color: 0x655343 });
+  const v = new T.Vector3(),
+    up = new T.Vector3(0, 1, 0);
+  const branch = (a, b, r0, r1, mat) => {
+    v.subVectors(b, a);
+    const o = new T.Mesh(new T.CylinderGeometry(r1, r0, v.length(), 7), mat);
+    o.position.copy(a).lerp(b, 0.5);
+    o.quaternion.setFromUnitVectors(up, v.normalize());
+    scene.add(o);
+  };
+  for (const [tree, tip] of [
+    [best.trees[0], best.a],
+    [best.trees[1], best.b],
+  ]) {
+    const start = tree.p.clone();
+    start.y = tip.y - 0.53;
+    const join = start.clone().lerp(tip, 0.64);
+    join.y += 0.03;
+    const end = tip.clone();
+    end.y -= 0.04;
+    branch(start, join, 0.14, 0.082, bark);
+    branch(join, end, 0.085, 0.041, bark);
+    const side = track.at(tree.s).a;
+    branch(
+      join,
+      join
+        .clone()
+        .lerp(end, 0.58)
+        .add(new T.Vector3(0.42 * Math.sin(side), 0.53, 0.42 * Math.cos(side))),
+      0.044,
+      0.018,
+      fork,
+    );
+  }
+  return best;
+}
+
 export function createForest(scene, track, trees, settings) {
   if (!settings.Vegetation || !trees.length) return null;
   const q = settings.Quality;
@@ -248,8 +336,69 @@ export function createForest(scene, track, trees, settings) {
   const birds = createBirds(scene, stops.birds, q);
   const monkeys = createMonkeys(scene, stops.monkeys, q);
   const leaves = createFallingLeaves(scene, stops.leaves, q, settings);
+  const showBird = featuredPair(
+    scene,
+    track,
+    trees,
+    track.id === 6 ? 58 : 52,
+    false,
+  );
+  const showMonkey =
+    track.id === 6 ? featuredPair(scene, track, trees, 96, true) : null;
+  if (showBird || showMonkey) {
+    // A branch can be in the frustum yet hidden by a nearer alpha crown.
+    // Thin just the foreground edge around these two lookouts, retaining
+    // their anchor trees and the layered forest behind them.
+    const mat = new T.Matrix4();
+    const delta = new T.Vector3();
+    for (const inst of scene.children) {
+      const trees = inst.userData.openingTrees;
+      if (!trees) continue;
+      let changed = false;
+      trees.forEach((tree, i) => {
+        if (!tree || tree.offset > 17.9) return;
+        const opening = [showBird, showMonkey].find(
+          (p) =>
+            p &&
+            p.trees[0].side === tree.side &&
+            tree.s > p.start - 26 &&
+            tree.s < p.end + 5,
+        );
+        if (
+          !opening ||
+          [showBird, showMonkey].some((p) =>
+            p?.trees.some((stem) => stem.p === tree.p),
+          )
+        )
+          return;
+        const offset = 19.2 + Math.abs(Math.sin(tree.s * 0.91)) * 2.9;
+        delta
+          .copy(track.world(tree.s, tree.side * offset))
+          .sub(track.world(tree.s, tree.side * tree.offset));
+        delta.y = -(offset - tree.offset) * 0.24;
+        inst.getMatrixAt(i, mat);
+        mat.elements[12] += delta.x;
+        mat.elements[13] += delta.y;
+        mat.elements[14] += delta.z;
+        inst.setMatrixAt(i, mat);
+        changed = true;
+      });
+      delete inst.userData.openingTrees;
+      if (changed) {
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+      }
+    }
+  }
+  const birdCue = showBird && createFeaturedBird(scene, showBird, q);
+  const monkeyCue = showMonkey && createFeaturedMonkey(scene, showMonkey, q);
+  if (import.meta.env.DEV)
+    scene.userData.featuredWildlife = { bird: showBird, monkey: showMonkey };
   // Keep climate, racing rules and physics entirely separate from ambience.
-  return (camera, dt) => {
+  return (camera, dt, race) => {
+    const s = race?.me?.s;
+    birdCue?.(s, dt);
+    monkeyCue?.(s, dt);
     birds(camera, dt);
     monkeys(camera, dt);
     leaves(camera, dt);

@@ -461,3 +461,31 @@ export function createBirds(scene, stops = [], quality = 2) {
     }
   };
 }
+
+export function createFeaturedBird(scene, stop, q) {
+  const b = bird(scene, q, 1);
+  b.top.name = "Roadside bird";
+  b.top.scale.setScalar(1.75);
+  const d = new T.Vector3().subVectors(stop.b, stop.a);
+  let now = 0,
+    elapsed = 0;
+  return (s, dt) => {
+    const step = Math.max(0, Math.min(0.15, dt || 0));
+    now += step;
+    b.top.visible =
+      Number.isFinite(s) && s > stop.start - 48 && s < stop.end + 2;
+    if (!b.top.visible) {
+      elapsed = 0;
+      return;
+    }
+    if (s > stop.start - 33 || elapsed > 0) elapsed += step;
+    if (elapsed > 5.8 && s < stop.start - 13) elapsed = 0;
+    const u = smooth(0.12, 1.4, elapsed),
+      leap = Math.sin(u * Math.PI);
+    b.top.position.copy(stop.a).lerp(stop.b, u);
+    b.top.position.y += 0.172 + leap * 0.92;
+    b.top.rotation.y = Math.atan2(d.x, d.z) + 0.24 * leap;
+    b.dress.rotation.x = -Math.cos(u * Math.PI) * leap * 0.15;
+    flap(b, u, now, u < 0.005 || u > 0.995);
+  };
+}
