@@ -100,7 +100,7 @@ function bakeParts(root, keep = [], flat = false) {
     );
 }
 import { BLENDER_APEX_ID, fleet, tall, formula } from "./fleet.js";
-import { art, fleetModels } from "./assets.js";
+import { art, detailWheelModel, fleetModels } from "./assets.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 const sides = [-1, 1],
   V = T.Vector3;
@@ -1087,13 +1087,21 @@ export function car(id, style = {}, cheap = false, low = false) {
   };
   if (id === 13 && (style.paint == null || style.paint === fleet[id][12]))
     m.paint.color.setHex(0x20262b);
-  const [blenderBody, blenderWheel] = fleetModels(id).map((key) => art[key]),
+  const [blenderBody, wheelBase] = fleetModels(id).map((key) => art[key]),
+    wheelDetail = !cheap && !low && art[detailWheelModel(id)],
+    blenderWheel = wheelDetail || wheelBase,
     apex = id === BLENDER_APEX_ID,
     fittedBlender =
       blenderBody &&
-      mountBlenderSolstice(body, blenderBody, m, style, { apex, length: l });
+      mountBlenderSolstice(body, blenderBody, m, style, {
+        apex,
+        length: l,
+        detail: !cheap && !low,
+      });
+  root.userData.carId = id;
   if (fittedBlender) {
     root.userData.art = "Blender";
+    if (wheelDetail) root.userData.wheelArt = "Blender detail";
   } else if (!id && art.concept && !cheap) concept(body, m, style);
   else if (id === 8 || apex) {
     referenceSolstice(body, fleet[id], m, style, !cheap && !low);

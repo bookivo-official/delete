@@ -101,7 +101,7 @@ function render() {
 function showGarage() {
   const selected = id;
   showroom(selected, p);
-  prepareVehicles([selected]).then(() => {
+  prepareVehicles([selected], p.settings.Quality).then(() => {
     if (
       selected === id &&
       !r &&

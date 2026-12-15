@@ -1,7 +1,8 @@
 import * as T from "three";
 import { car } from "./car.js";
-import { art, fleetModels } from "./assets.js";
-import { studio, environment } from "./world.js";
+import { art, detailWheelModel, fleetModels } from "./assets.js";
+import { environment } from "./world.js";
+import { roadVehicleProbe, vehicleStudio } from "./vehicle-materials.js";
 import { mix, clamp } from "./track.js";
 import { tireSmoke } from "./smoke.js";
 const canvas = document.querySelector("canvas");
@@ -13,7 +14,6 @@ let renderer = new T.WebGLRenderer({
   cam = new T.PerspectiveCamera(36, 1, 0.045, 2500),
   room,
   vehicle,
-  mirror,
   models = [],
   world,
   fx;
@@ -70,30 +70,22 @@ export function resize(s) {
   cam.updateProjectionMatrix();
 }
 export function showroom(i, p) {
-  room ??= studio();
-  const available = fleetModels(i).map((key) => !!art[key]);
-  let key = i + JSON.stringify(p.styles[i]) + available.join("-");
+  room ??= vehicleStudio(art.studio);
+  const available = [...fleetModels(i), detailWheelModel(i)].map(
+    (key) => !!art[key],
+  );
+  let key =
+    i +
+    JSON.stringify(p.styles[i]) +
+    available.join("-") +
+    (p.settings.Quality < 2);
   if (showroomKey === key) return;
   showroomKey = key;
-  // The Apex uses a neutral display setup so the large upright haze planes
-  // cannot overlap and obscure the artist-authored orange body.
-  const cleanPaintView = available[0];
-  for (const pane of room.userData.studioHaze) pane.visible = !cleanPaintView;
-  room.userData.garageRim.color.setHex(cleanPaintView ? 0xeaf0ff : 0x59caff);
-  room.userData.garageRim.intensity = cleanPaintView ? 0.85 : 2.3;
-  if (vehicle) {
-    release(vehicle.root);
-    room.remove(mirror);
-  }
-  vehicle = car(i, p.styles[i]);
+  if (vehicle) release(vehicle.root);
+  vehicle = car(i, p.styles[i], false, p.settings.Quality < 2);
+  for (const lamp of vehicle.lamps) lamp.sprite.visible = false;
   if (import.meta.env.DEV) window.vxGarageModel = vehicle.root;
   room.add(vehicle.root);
-  mirror = vehicle.root.clone();
-  mirror.scale.y = -1;
-  mirror.children
-    .filter((o) => o.material?.transparent)
-    .forEach((o) => mirror.remove(o));
-  room.add(mirror);
 }
 export function resetOrbit() {
   angle = 0.736;
@@ -141,6 +133,9 @@ export function grid(r, p) {
   last = 0;
   cam.far = 3000;
 
+  const roadProbe = p.settings.Reflections
+    ? roadVehicleProbe(r.t.id, r.options)
+    : null;
   models = r.all.map((c, i) => {
     let m = car(
       c.id,
@@ -150,6 +145,16 @@ export function grid(r, p) {
       !!i,
       p.settings.Quality < 2,
     );
+    if (roadProbe) {
+      const reflectors = new Set();
+      m.root.traverse((o) => {
+        if (o.material?.isMeshStandardMaterial) reflectors.add(o.material);
+      });
+      for (const m of reflectors) {
+        m.envMap = roadProbe;
+        m.envMapIntensity *= 0.72;
+      }
+    }
     world.scene.add(m.root);
     return m;
   });
@@ -253,7 +258,9 @@ export function draw(dt, page, p, r, lights) {
           !(c.s < me.s && c.s > me.s - 10 && Math.abs(c.x - me.x) < 1.8);
       if (!root.visible) return;
       for (let { sprite, back } of lamps) {
-        sprite.visible = back || (!i && lights);
+        sprite.visible =
+          (back && (world.auto || c.brake)) || (!back && !i && lights);
+        sprite.material.opacity = back ? (c.brake ? 0.58 : 0.26) : 0.35;
         sprite.material.opacity = back ? (c.brake ? 0.96 : 0.44) : 0.68;
       }
       shadow.position.x = -0.16 - Math.sin(at.a) * 0.17;

@@ -1,3 +1,4 @@
+import { finishCoat, surfaceFinish } from "./vehicle-materials.js";
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -96,7 +97,7 @@ export function mountBlenderSolstice(
   asset,
   palette,
   style,
-  { apex = false, length = 4.52 } = {},
+  { apex = false, length = 4.52, detail = false } = {},
 ) {
   const model = new T.Group(),
     copies = new Map();
@@ -110,22 +111,15 @@ export function mountBlenderSolstice(
   let original = null;
   asset.traverse((node) => {
     for (const m of [].concat(node.material || [])) {
-      if (!original && /^body_?paint/.test(name(m))) original = m;
+      if (!original && /^body_?paint|^vx_paint|^paintwork/.test(name(m)))
+        original = m;
     }
   });
   if (original) {
     if (apex && (style.paint == null || style.paint === 2) && original.color)
       palette.paint.color.copy(original.color);
-    if (style.paint !== 14) {
-      palette.paint.metalness = original.metalness ?? 0.12;
-      palette.paint.roughness = original.roughness ?? 0.36;
-      if (palette.paint.isMeshPhysicalMaterial) {
-        palette.paint.clearcoat = original.clearcoat ?? 0.065;
-        palette.paint.clearcoatRoughness = original.clearcoatRoughness ?? 0.25;
-        palette.paint.specularIntensity = original.specularIntensity ?? 0.42;
-      }
-    }
   }
+  finishCoat(palette.paint, original, style, detail, apex);
   const map = (m) => {
     const n = name(m);
     if (/^vx_paint|^body_?paint|^paintwork/.test(n)) return palette.paint;
@@ -134,9 +128,13 @@ export function mountBlenderSolstice(
     if (/^vx_tail.*emit|^vx_taillamp_led|^taillamp_led_red/.test(n))
       return palette.tail;
     if (!copies.has(m)) {
-      const next = m?.clone?.() ?? palette.dark.clone();
-      if (/^orangeshade|^vx_paintshade/.test(n))
-        next.color.copy(palette.paint.color).multiplyScalar(0.72);
+      const next = surfaceFinish(m?.clone?.() ?? palette.dark.clone(), n);
+      if (/^orangeshade|^vx_paintshade|^paintfold/.test(n)) {
+        next.color.copy(palette.paint.color).multiplyScalar(0.78);
+        next.metalness = palette.paint.metalness;
+        next.roughness = palette.paint.roughness + 0.065;
+        next.envMapIntensity = palette.paint.envMapIntensity;
+      }
       for (const value of Object.values(next))
         if (value?.isTexture) value.userData.shared = true;
       copies.set(m, next);
@@ -183,7 +181,11 @@ export function mountBlenderWheel(
         : style.rim === 1
           ? palette.silver
           : palette.graphite;
-    if (!copies.has(m)) copies.set(m, m?.clone?.() ?? palette.dark.clone());
+    if (!copies.has(m))
+      copies.set(
+        m,
+        surfaceFinish(m?.clone?.() ?? palette.dark.clone(), name(m)),
+      );
     return copies.get(m);
   };
   if (!transfer(model, asset, map).length) return false;

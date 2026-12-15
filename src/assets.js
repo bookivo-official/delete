@@ -14,11 +14,13 @@ export const source = (name) =>
     name +
     (["solstice_blender.glb", "solstice_tire.glb"].includes(name)
       ? "?v=reference2"
-      : name === "vx_forest_detail.glb"
-        ? "?v=close-forest1"
-        : name.startsWith("vx_")
-          ? "?v=blender-fleet1"
-          : "");
+      : /^vx_car_(00|01|03|08)\.glb$|^vx_wheel_.*_detail\.glb$/.test(name)
+        ? "?v=premium-fleet1"
+        : name === "vx_forest_detail.glb"
+          ? "?v=close-forest1"
+          : name.startsWith("vx_")
+            ? "?v=blender-fleet1"
+            : "");
 const cache = new Map();
 async function load(name) {
   const [key, ext] = name.split(".");
@@ -53,9 +55,17 @@ export function fleetModels(id) {
             : "sport"),
   ];
 }
-const vehicleFiles = (ids) => [
-  ...new Set(ids.flatMap((id) => fleetModels(id).map((key) => key + ".glb"))),
-];
+export function detailWheelModel(id) {
+  return id === BLENDER_APEX_ID || id == null
+    ? null
+    : fleetModels(id)[1] + "_detail";
+}
+const vehicleFiles = (ids, quality) => {
+  const list = ids.flatMap((id) => fleetModels(id).map((key) => key + ".glb"));
+  const detail = quality >= 2 && detailWheelModel(ids[0]);
+  if (detail) list.push(detail + ".glb");
+  return [...new Set(list)];
+};
 const garage = ["studio.hdr", "concept.glb"];
 function request(name) {
   if (!cache.has(name)) {
@@ -74,18 +84,18 @@ function request(name) {
   }
   return cache.get(name);
 }
-export function prepareVehicles(ids) {
-  return Promise.all(vehicleFiles(ids).map(request));
+export function prepareVehicles(ids, quality = 3) {
+  return Promise.all(vehicleFiles(ids, quality).map(request));
 }
 export async function prepare(id, progress, cars = [], quality = 3) {
   const list =
     id === undefined
-      ? [...garage, ...vehicleFiles(cars)]
+      ? [...garage, ...vehicleFiles(cars, quality)]
       : [
           "sky.webp",
           "asphalt_02Diffuse.webp",
           "asphalt_02nor_gl.webp",
-          ...vehicleFiles(cars),
+          ...vehicleFiles(cars, quality),
         ];
   if ([1, 2, 3, 5, 6].includes(id))
     list.push(
