@@ -1,5 +1,8 @@
 import * as T from "three";
 import { paint } from "./data.js";
+import { referenceSolstice } from "./ref-solstice.js";
+import { buildThar, addTharWheelDesign } from "./ref-suv.js";
+import { referenceFormula, formulaTireLettering } from "./ref-formula.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 export const basic = (color) => new T.MeshBasicMaterial({ color }),
   metal = (color, metalness = 0.55, roughness = 0.24) =>
@@ -151,6 +154,7 @@ function powertrain(
   offroad,
   detail,
   { silver, rubber, rim, dark, red, graphite },
+  id,
 ) {
   let k = r / 0.38,
     oWidth = open ? 0.39 : 0.29;
@@ -162,7 +166,8 @@ function powertrain(
       s * x,
     ).rotation.z = Math.PI / 2;
   }
-  if (art.concept && !cheap && !style.rim && !open) {
+  const ridgeWheel = id === 18 && detail && !style.rim;
+  if (art.concept && !cheap && !style.rim && !open && !ridgeWheel) {
     for (let [name, m] of [
       ["Mesh_93", rubber],
       ["WheelRearLRim", rim],
@@ -231,7 +236,7 @@ function powertrain(
     rotor(r * 0.7, 0.016, oWidth / 2 + 0.006, dark);
     rotor(r * 0.54, 0.018, oWidth / 2 + 0.012, silver);
     rotor(r * 0.14, 0.05, oWidth / 2 + 0.02, rim);
-    let n = style.rim ? 12 : 6;
+    let n = ridgeWheel ? 0 : style.rim ? 12 : 6;
     for (let i = 0; i < n; i++) {
       let a = (i * 2 * Math.PI) / n;
       box(
@@ -275,6 +280,15 @@ function powertrain(
         ).rotation.y = Math.PI / 2;
     }
   }
+  if (ridgeWheel)
+    addTharWheelDesign({
+      T,
+      wheel: o,
+      side: s,
+      r,
+      detail,
+      wheelPaint: style.wheel,
+    });
   batch(o);
   if (cheap) bakeParts(o);
 }
@@ -1071,10 +1085,16 @@ export function car(id, style = {}, cheap = false, low = false) {
     rim: [metal(0x636771, 0.88, 0.26), dark, metal(0xf5af44)][style.wheel || 0],
   };
   if (!id && art.concept && !cheap) concept(body, m, style);
+  else if (id === 8)
+    referenceSolstice(body, fleet[id], m, style, !cheap && !low);
+  else if (id === 13)
+    referenceFormula(body, [wb, l, w, H, nose, r], m, style, cheap, low);
+  else if (id === 18)
+    buildThar({ T, g: body, m, fleetSpec: fleet[id], detail: !cheap && !low });
   else if (open) singleSeater(body, id, m, style);
   else shell(body, id, m, style, cheap, !cheap && !low);
   const wing = new T.Group();
-  if (style.wing && !open) {
+  if (style.wing && !open && (id !== 8 || style.wing === 2)) {
     for (let s of sides) box(wing, dark, s * 0.57, 0, 0, 0.042, 0.245, 0.092);
     piece(
       wing,
@@ -1107,7 +1127,7 @@ export function car(id, style = {}, cheap = false, low = false) {
       new T.MeshBasicMaterial({ map: new T.CanvasTexture(plate) }),
       0,
       tall(id) ? 0.633 : 0.428,
-      id ? -l / 2 - 0.069 : -1.917,
+      id === 8 ? -l / 2 - 0.138 : id ? -l / 2 - 0.069 : -1.917,
     ).rotation.y = Math.PI;
   }
   for (let s of sides)
@@ -1134,7 +1154,7 @@ export function car(id, style = {}, cheap = false, low = false) {
         r,
         (f * wb) / 2 + (id === 0 ? 0.09 : 0),
       );
-      powertrain(o, s, r, style, cheap, open, tall(id), !cheap && !low, m);
+      powertrain(o, s, r, style, cheap, open, tall(id), !cheap && !low, m, id);
       wheels.push({ pivot, o, f, r, s });
       if (!cheap)
         pool(root, 0, 0.84, 1.58, 0.977, 0.019).position.set(
@@ -1143,6 +1163,7 @@ export function car(id, style = {}, cheap = false, low = false) {
           pivot.position.z,
         );
     }
+  if (id === 13) formulaTireLettering(wheels, r, cheap, low);
   let shadow = pool(root, 0, w * 2.15, l * 1.61, 0.96);
   if (!cheap) pool(root, 0, w * 1.61, l * 1.34, 1, 0.018);
   if (style.glow)

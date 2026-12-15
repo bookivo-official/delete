@@ -142,7 +142,7 @@ export const fleet = [
     "AWD",
     745,
     8900,
-    3,
+    2,
     "wedge",
   ],
   [
@@ -302,7 +302,7 @@ export const fleet = [
     "AWD",
     435,
     4700,
-    15,
+    13,
     "short",
   ],
   [
