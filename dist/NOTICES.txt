@@ -374,3 +374,5 @@ Use [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets) for glTF refer
 
 - `mixedforest.webp`: original AI-generated and alpha-matted silver birch, aspen and deodar cedar photo textures.
 - `himalaya.webp`: original AI-generated Himalayan skyline behind real-time 3D foothills.
+
+- `solstice_blender.glb` and `solstice_tire.glb`: original geometry authored from scratch in Blender for the free Solstice SV. The design uses the supplied image as visual inspiration only; the game includes no manufacturer badges or third-party vehicle meshes for this car.

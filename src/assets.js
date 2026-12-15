@@ -28,12 +28,18 @@ async function load(name) {
     ext === "webp" && ["rock_07", "fern_02"].includes(key) ? key + "Map" : key
   ] = file;
 }
-const garage = ["studio.hdr", "concept.glb"];
+const blenderSolstice = ["solstice_blender.glb", "solstice_tire.glb"];
+const garage = ["studio.hdr", "concept.glb", ...blenderSolstice];
 export async function prepare(id, progress) {
   let list =
     id === undefined
       ? garage
-      : ["sky.webp", "asphalt_02Diffuse.webp", "asphalt_02nor_gl.webp"];
+      : [
+          "sky.webp",
+          "asphalt_02Diffuse.webp",
+          "asphalt_02nor_gl.webp",
+          ...blenderSolstice,
+        ];
   if ([1, 2, 3, 5, 6].includes(id))
     list.push(
       "rock_07.glb",

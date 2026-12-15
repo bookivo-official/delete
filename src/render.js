@@ -78,6 +78,7 @@ export function showroom(i, p) {
     room.remove(mirror);
   }
   vehicle = car(i, p.styles[i]);
+  if (import.meta.env.DEV) window.vxGarageModel = vehicle.root;
   room.add(vehicle.root);
   mirror = vehicle.root.clone();
   mirror.scale.y = -1;

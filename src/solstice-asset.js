@@ -1,0 +1,159 @@
+import * as T from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+function name(m) {
+  return (m?.name || "").toLowerCase();
+}
+function transfer(root, asset, materialFor, hideWing = false) {
+  const parts = [],
+    batches = new Map();
+  const put = (geom, mat, label) => {
+    const copy = new T.Mesh(geom, mat);
+    copy.name = label;
+    copy.castShadow = ![].concat(mat).some((v) => v.transparent);
+    root.add(copy);
+    parts.push(copy);
+  };
+  asset.updateMatrixWorld(true);
+  asset.traverse((node) => {
+    if (!node.isMesh || !node.geometry?.attributes.position) return;
+    if (
+      hideWing &&
+      /vx_stock_wing|stock_wing|factory_spoiler|rear_active_spoiler|^spoiler_/.test(
+        node.name.toLowerCase(),
+      )
+    )
+      return;
+    const orig = node.geometry;
+    const mat = Array.isArray(node.material)
+      ? node.material.map(materialFor)
+      : materialFor(node.material);
+    if (Array.isArray(mat) || mat.map || mat.normalMap || mat.alphaMap) {
+      put(orig.clone().applyMatrix4(node.matrixWorld), mat, node.name);
+      return;
+    }
+    const g = (orig.index ? orig.toNonIndexed() : orig.clone()).applyMatrix4(
+      node.matrixWorld,
+    );
+    if (!g.attributes.normal) g.computeVertexNormals();
+    for (const attr of Object.keys(g.attributes))
+      if (attr !== "position" && attr !== "normal") g.deleteAttribute(attr);
+    g.clearGroups();
+    const set = batches.get(mat) ?? [];
+    set.push(g);
+    batches.set(mat, set);
+  });
+  for (const [mat, arr] of batches) {
+    const merged = arr.length === 1 ? arr[0] : mergeGeometries(arr);
+    if (merged) {
+      if (arr.length > 1) arr.forEach((g) => g.dispose());
+      put(merged, mat, mat.name || "Blender geometry");
+    } else arr.forEach((g) => put(g, mat, mat.name || "Blender geometry"));
+  }
+  return parts;
+}
+function stripes(root, panels, material) {
+  if (!panels.length) return;
+  const ray = new T.Raycaster(),
+    origin = new T.Vector3(),
+    down = new T.Vector3(0, -1, 0);
+  const xyz = [],
+    idx = [];
+  root.updateMatrixWorld(true);
+  for (const side of [-1, 1]) {
+    let previous = -1,
+      lastY = 0;
+    for (let i = 0; i <= 70; i++) {
+      const z = -2.2 + (4.52 * i) / 70;
+      const hits = [0.028, 0.138].map((u) => {
+        origin.set(side * u, 2.75, z);
+        ray.set(origin, down);
+        return ray.intersectObjects(panels, false)[0]?.point;
+      });
+      if (hits.some((v) => !v)) {
+        previous = -1;
+        continue;
+      }
+      const y = (hits[0].y + hits[1].y) * 0.5,
+        a = xyz.length / 3;
+      for (const p of hits) xyz.push(p.x, p.y + 0.0048, p.z);
+      if (previous >= 0 && Math.abs(lastY - y) < 0.087)
+        idx.push(previous, a, previous + 1, a, a + 1, previous + 1);
+      previous = a;
+      lastY = y;
+    }
+  }
+  if (!idx.length) return;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  material.side = T.DoubleSide;
+  root.add(new T.Mesh(geo, material));
+}
+export function mountBlenderSolstice(body, asset, palette, style) {
+  const model = new T.Group(),
+    copies = new Map();
+  // Keep the orange readable under the garage's cool strip lights while
+  // preserving the live paint material used by customization and stripes.
+  palette.paint.metalness = Math.min(0.28, palette.paint.metalness);
+  palette.paint.roughness = Math.max(0.31, palette.paint.roughness);
+  if (palette.paint.isMeshPhysicalMaterial) {
+    palette.paint.clearcoatRoughness = Math.max(
+      0.23,
+      palette.paint.clearcoatRoughness,
+    );
+  }
+  model.name = "Blender Solstice body";
+  const map = (m) => {
+    const n = name(m);
+    if (/^vx_paint|^body_?paint|^paintwork/.test(n)) return palette.paint;
+    if (/^vx_(head|drl).*emit|^vx_headlamp_led|^headlamp_led_white/.test(n))
+      return palette.led;
+    if (/^vx_tail.*emit|^vx_taillamp_led|^taillamp_led_red/.test(n))
+      return palette.tail;
+    if (!copies.has(m)) {
+      const next = m?.clone?.() ?? palette.dark.clone();
+      if (/^orangeshade|^vx_paintshade/.test(n))
+        next.color.copy(palette.paint.color).multiplyScalar(0.72);
+      if (next.map) next.map.userData.shared = true;
+      copies.set(m, next);
+    }
+    return copies.get(m);
+  };
+  const parts = transfer(
+    model,
+    asset,
+    map,
+    style.wing === 2 || style.wing === 0,
+  );
+  if (!parts.length) return false;
+  body.add(model);
+  if (style.stripe)
+    stripes(
+      model,
+      parts.filter((p) => [].concat(p.material).includes(palette.paint)),
+      palette.accent,
+    );
+  return true;
+}
+export function mountBlenderWheel(wheel, asset, side, palette, style) {
+  const model = new T.Group(),
+    copies = new Map();
+  model.name = "Blender Solstice wheel";
+  const map = (m) => {
+    if (
+      /^(vx_(rim|wheel_metal)|rim|wheelrim|wheel_(spoke|alloy)|alloy)/.test(
+        name(m),
+      ) &&
+      style.wheel
+    )
+      return palette.rim;
+    if (!copies.has(m)) copies.set(m, m?.clone?.() ?? palette.dark.clone());
+    return copies.get(m);
+  };
+  if (!transfer(model, asset, map).length) return false;
+  if (side < 0) model.rotation.y = Math.PI;
+  wheel.add(model);
+  return true;
+}

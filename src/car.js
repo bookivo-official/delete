@@ -1,6 +1,7 @@
 import * as T from "three";
 import { paint } from "./data.js";
 import { referenceSolstice } from "./ref-solstice.js";
+import { mountBlenderSolstice, mountBlenderWheel } from "./solstice-asset.js";
 import { buildThar, addTharWheelDesign } from "./ref-suv.js";
 import { referenceFormula, formulaTireLettering } from "./ref-formula.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -1085,9 +1086,14 @@ export function car(id, style = {}, cheap = false, low = false) {
     rim: [metal(0x636771, 0.88, 0.26), dark, metal(0xf5af44)][style.wheel || 0],
   };
   if (!id && art.concept && !cheap) concept(body, m, style);
-  else if (id === 8)
-    referenceSolstice(body, fleet[id], m, style, !cheap && !low);
-  else if (id === 13)
+  else if (id === 8) {
+    if (
+      cheap ||
+      !art.solstice_blender ||
+      !mountBlenderSolstice(body, art.solstice_blender, m, style)
+    )
+      referenceSolstice(body, fleet[id], m, style, !cheap && !low);
+  } else if (id === 13)
     referenceFormula(body, [wb, l, w, H, nose, r], m, style, cheap, low);
   else if (id === 18)
     buildThar({ T, g: body, m, fleetSpec: fleet[id], detail: !cheap && !low });
@@ -1154,7 +1160,25 @@ export function car(id, style = {}, cheap = false, low = false) {
         r,
         (f * wb) / 2 + (id === 0 ? 0.09 : 0),
       );
-      powertrain(o, s, r, style, cheap, open, tall(id), !cheap && !low, m, id);
+      if (
+        id !== 8 ||
+        cheap ||
+        style.rim ||
+        !art.solstice_tire ||
+        !mountBlenderWheel(o, art.solstice_tire, s, m, style)
+      )
+        powertrain(
+          o,
+          s,
+          r,
+          style,
+          cheap,
+          open,
+          tall(id),
+          !cheap && !low,
+          m,
+          id,
+        );
       wheels.push({ pivot, o, f, r, s });
       if (!cheap)
         pool(root, 0, 0.84, 1.58, 0.977, 0.019).position.set(
