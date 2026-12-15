@@ -4,7 +4,7 @@ import { Race } from "./src/race.js";
 import { defaults, stats, reward, load, key } from "./src/data.js";
 let p = defaults(),
   completed = 0;
-for (let i = 0; i < 5; i++) {
+for (let i = 0; i < 7; i++) {
   let t = track(i);
   assert.ok(t.world(t.len).distanceTo(t.world(0)) < 0.001);
   for (let m of [0, 1, 2])
@@ -59,7 +59,7 @@ for (let i = 0; i < 5; i++) {
       completed++;
     }
 }
-for (let id = 0; id < 8; id++) {
+for (let id = 0; id < 25; id++) {
   let a = stats(id),
     b = stats(id, [1, 1, 1, 1, 1, 1]);
   for (let k of ["max", "a", "h", "b", "g", "n"]) assert.ok(b[k] > a[k]);
@@ -71,7 +71,7 @@ let drive = (sec, cmd) => {
 drive(6, { gas: true });
 assert.ok(r.me.v > 25);
 drive(1, { gas: true, boost: true });
-assert.ok(r.me.boost && r.me.nitro < 3.1);
+assert.ok(r.me.boost && r.me.nitro < r.me.spec.n - 0.9);
 drive(4, { gas: true, steer: 1 });
 assert.ok(r.hits > 0);
 r.reset();
@@ -83,4 +83,47 @@ assert.deepEqual(load(), defaults());
 console.log(
   completed,
   "races passed, upgrades, barrier, reset, reverse, nitro and corrupt JSON checks passed",
+);
+let legacy = defaults();
+legacy.version = 1;
+legacy.styles.length = 8;
+legacy.car = 3;
+legacy.owned = [0, 3];
+legacy.cash = 7890;
+global.localStorage = { getItem: () => JSON.stringify(legacy) };
+const migrated = load();
+assert.equal(migrated.styles.length, 25);
+assert.equal(migrated.cash, 7890);
+assert.equal(migrated.car, 3);
+assert(migrated.owned.includes(3));
+const speeds = new Set();
+for (let i = 0; i < 25; i++) {
+  const simulate = (weather) => {
+    const event = new Race(
+      track(2),
+      3,
+      1,
+      1,
+      0,
+      { ...p, car: i },
+      { Weather: weather },
+    );
+    for (let j = 0; j < 420; j++) event.step(1 / 120, { gas: true, steer: 0 });
+    return event.me.v;
+  };
+  let dry = simulate(0);
+  speeds.add(dry.toFixed(2));
+  assert(simulate(5) < dry);
+}
+assert.equal(speeds.size, 25);
+let profile = defaults();
+let resetLap = new Race(track(2), 1, 1, 1, 0, profile);
+resetLap.reset();
+while (!resetLap.done && resetLap.clock < 150)
+  resetLap.step(1 / 60, { gas: true, steer: 0 });
+assert(resetLap.done);
+reward(profile, resetLap);
+assert(!profile.records[2]);
+console.log(
+  "Migration, 25 launch speeds, snow grip and invalid time checks passed",
 );

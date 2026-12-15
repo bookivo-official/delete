@@ -73,7 +73,7 @@ export function pool(root, color, w, l, opacity = 0.85, y = 0.014) {
 }
 // Bake the small opaque parts into one vertex-colored mesh per wheel or body.
 // Leave lamps separate so brake lights remain live at every quality setting.
-function bakeParts(root, keep = []) {
+function bakeParts(root, keep = [], flat = false) {
   let parts = [];
   for (let o of [...root.children]) {
     if (!o.isMesh || keep.includes(o.material)) continue;
@@ -89,483 +89,929 @@ function bakeParts(root, keep = []) {
     mesh(
       root,
       mergeGeometries(parts),
-      new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }),
+      new (flat ? T.MeshBasicMaterial : T.MeshLambertMaterial)({
+        vertexColors: true,
+        side: T.DoubleSide,
+      }),
     );
 }
-export function car(id, style = {}, cheap = false, low = false) {
-  let root = new T.Group(),
-    body = new T.Group();
-  root.add(body);
-  let color = metal(
-      paint[style.paint ?? id],
-      0.58,
-      style.paint === 14 ? 0.72 : 0.21,
+import { fleet, tall, formula } from "./fleet.js";
+import { art } from "./assets.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+const sides = [-1, 1],
+  V = T.Vector3;
+function line(g, m, points, r = 0.012) {
+  mesh(
+    g,
+    new T.TubeGeometry(
+      new T.CatmullRomCurve3(points.map((p) => new V(...p))),
+      points.length * (g.userData.economy ? 1 : 3),
+      r,
+      g.userData.economy ? 3 : 6,
     ),
-    dark = metal(0x10151b, 0.44, 0.39),
-    glass = metal(0x091423, 0.74, 0.115),
-    silver = metal(0xaab5c0, 0.78, 0.22),
-    rubber = metal(0x101013, 0.04, 0.79),
-    rim = [silver, dark, metal(0xe59b36)][style.wheel || 0],
-    led = basic(0xe6ffff),
-    tail = basic(0xff1229),
-    stripe = metal(0xe9edfa);
-  let [height, back, nose, width, rake] = [
-    [1.33, -1.7, 0.61, 1, 0.95],
-    [1.44, -1.42, 0.78, 1, 1.04],
-    [1.29, -1.92, 0.56, 0.98, 0.86],
-    [1.82, -2.05, 0.9, 1, 1.22],
-    [1.26, -1.8, 0.61, 1.035, 1.18],
-    [1.2, -1.97, 0.5, 1.04, 1.38],
-    [1.16, -2, 0.46, 1.06, 1.41],
-    [1.21, -1.9, 0.54, 1.04, 1.3],
-  ][id];
-  root.scale.x = width;
-  root.scale.z = [1, 1.08, 0.95, 1.06, 1.035, 1.06, 1.11, 1.02][id];
-  let stations = [
-    [-2.31, 0.83, 0.83],
-    [-2.23, 0.98, 0.92],
-    [-1.82, 1.04, 0.97],
-    [-1.43, 1.07, 0.99],
-    [-0.93, 1.026, 0.91],
-    [-0.38, 0.976, 0.86],
-    [0.64, 0.969, 0.83],
-    [1.04, 1.014, 0.81],
-    [1.48, 1.045, 0.79],
-    [1.84, 1.018, nose + 0.105],
-    [2.14, 0.94, nose],
-    [2.31, 0.77, nose - 0.065],
+    m,
+  );
+}
+function piece(g, m, x, y, z, w, h, d, bevel = 0.025) {
+  return mesh(
+    g,
+    g.userData.economy
+      ? new T.BoxGeometry(w, h, d)
+      : new RoundedBoxGeometry(w, h, d, 2, bevel),
+    m,
+    x,
+    y,
+    z,
+  );
+}
+function oval(g, m, x, y, z, w, h, d) {
+  let o = mesh(
+    g,
+    g.userData.economy
+      ? new T.SphereGeometry(1, 8, 6)
+      : new T.SphereGeometry(1, 20, 12),
+    m,
+    x,
+    y,
+    z,
+  );
+  o.scale.set(w, h, d);
+  return o;
+}
+function imported(node) {
+  return node.geometry.clone().applyMatrix4(node.matrixWorld);
+}
+function powertrain(
+  o,
+  s,
+  r,
+  style,
+  cheap,
+  open,
+  { silver, rubber, rim, dark, red },
+) {
+  let k = r / 0.38,
+    oWidth = open ? 0.39 : 0.29;
+  function rotor(rad, thick, x, m) {
+    mesh(
+      o,
+      new T.CylinderGeometry(rad, rad, thick, cheap ? 12 : 48),
+      m,
+      s * x,
+    ).rotation.z = Math.PI / 2;
+  }
+  if (art.concept && !cheap && !style.rim && !open) {
+    for (let [name, m] of [
+      ["Mesh_93", rubber],
+      ["WheelRearLRim", rim],
+      ["WheelRearLBrakeDisc", dark],
+      ["WheelRearLBrakePad", red],
+    ]) {
+      let a = art.concept.getObjectByName(name);
+      if (!a) continue;
+      let g = imported(a);
+      g.translate(-0.98, -0.38, 1.31);
+      g.scale(k * 0.93, k, k);
+      mesh(o, g, m).rotation.y = s < 0 ? Math.PI : 0;
+    }
+  } else {
+    rotor(r * 0.97, oWidth, 0, rubber);
+    rotor(r * 0.77, 0.014, oWidth / 2, rim);
+    rotor(r * 0.7, 0.016, oWidth / 2 + 0.006, dark);
+    rotor(r * 0.54, 0.018, oWidth / 2 + 0.012, silver);
+    rotor(r * 0.14, 0.05, oWidth / 2 + 0.02, rim);
+    let n = style.rim ? 12 : 6;
+    for (let i = 0; i < n; i++) {
+      let a = (i * 2 * Math.PI) / n;
+      box(
+        o,
+        rim,
+        s * (oWidth / 2 + 0.03),
+        Math.cos(a) * r * 0.4,
+        Math.sin(a) * r * 0.4,
+        0.025,
+        r * 0.7,
+        0.028,
+      ).rotation.x = a + 0.17;
+    }
+    if (!cheap) {
+      piece(o, red, s * (oWidth / 2 + 0.026), 0.02, 0.16, 0.022, 0.15, 0.06);
+      for (let i of [0, 1])
+        mesh(
+          o,
+          new T.TorusGeometry(r * (0.91 - 0.08 * i), 0.006, 5, 50),
+          open ? silver : rubber,
+          s * (oWidth / 2 + 0.005),
+        ).rotation.y = Math.PI / 2;
+    }
+  }
+  batch(o);
+  if (cheap) bakeParts(o);
+}
+function concept(g, m, style) {
+  for (let node of art.concept.children) {
+    let name = node.name;
+    if (!node.isMesh || /^(Mesh|Wheel)/.test(name)) continue;
+    let mat = /Headlights/.test(name)
+      ? m.led
+      : /Taillights$/.test(name)
+        ? m.tail
+        : /Window|Windshield$/.test(name)
+          ? m.glass
+          : /Color1|Hood$|Pillars|RoofPanel/.test(name)
+            ? m.paint
+            : /Seat|Door.*02/.test(name)
+              ? m.red
+              : /Mirror$|Handle/.test(name)
+                ? m.silver
+                : m.dark;
+    mesh(g, imported(node), mat);
+  }
+  if (style.stripe)
+    for (let s of sides)
+      line(
+        g,
+        m.accent,
+        [
+          [s * 0.1, 0.73, 2.2],
+          [s * 0.1, 0.8, 1.85],
+          [s * 0.1, 0.875, 1.49],
+        ],
+        0.044,
+      );
+}
+function singleSeater(g, i, m, style) {
+  let { dark, paint, accent, glass, tail } = m,
+    [wb, l, w] = fleet[i],
+    a = wb / 2,
+    p = l / 2;
+  let width = [0.68, 0.74, 0.61][i - 11],
+    lip = i === 12 ? m.red : accent;
+  let slices = [
+    [-p + 0.27, 0.13, 0.45],
+    [-a, 0.22, 0.63],
+    [-1.12, 0.32, 0.93],
+    [-0.65, 0.38, 1],
+    [-0.27, 0.41, 0.7],
+    [0.32, 0.39, 0.62],
+    [0.79, 0.34, 0.57],
+    [1.52, 0.24, 0.43],
+    [p - 0.16, 0.118, 0.27],
   ];
-  function sample(z) {
-    let i = stations.findIndex((s) => s[0] >= z);
-    if (i <= 0) return stations[0];
-    let a = stations[i - 1],
-      b = stations[i];
-    return a.map((v, j) =>
-      T.MathUtils.lerp(v, b[j], (z - a[0]) / (b[0] - a[0])),
+  for (let s of sides) {
+    surface(
+      g,
+      paint,
+      slices.map(([z, x, h]) => [
+        [0, h, z],
+        [s * x * 0.6, h - 0.032, z],
+        [s * x, h * 0.78, z],
+        [s * x * 0.91, 0.15, z],
+        [0, 0.096, z],
+      ]),
+    );
+    surface(
+      g,
+      paint,
+      [
+        [-1.48, 0.28, 0.23],
+        [-0.82, width * 0.87, 0.45],
+        [-0.08, width, 0.55],
+        [0.42, width, 0.59],
+        [0.57, 0.52, 0.49],
+      ].map(([z, x, y]) => [
+        [s * 0.29, y, z],
+        [s * x, y - 0.04, z],
+        [s * x, 0.34, z],
+        [s * x * 0.58, 0.16, z],
+        [s * 0.26, 0.14, z],
+      ]),
+    );
+    piece(g, dark, s * 0.47, 0.45, 0.56, 0.29, 0.171, 0.06);
+    piece(g, paint, s * 0.55, 0.66, 0.57, 0.14, 0.083, 0.23);
+    line(
+      g,
+      dark,
+      [
+        [s * 0.24, 0.64, 0.38],
+        [s * 0.36, 0.83, 0.2],
+        [s * 0.31, 0.88, -0.22],
+        [0, 0.89, -0.37],
+      ],
+      0.028,
+    );
+    for (let f of sides)
+      for (let h of [0.24, 0.47])
+        for (let j of sides)
+          line(
+            g,
+            dark,
+            [
+              [s * 0.2, h, a * f + j * 0.43],
+              [s * 0.84, h * 0.88, a * f],
+            ],
+            0.017,
+          );
+    piece(g, paint, s * 0.91, 0.24, p - 0.38, 0.04, 0.32, 0.61);
+    piece(g, paint, s * 0.52, 0.76, -p + 0.24, 0.043, 0.46, 0.45);
+    line(
+      g,
+      accent,
+      [
+        [s * 0.71, 0.15, 0.28],
+        [s * 0.69, 0.148, -0.68],
+        [s * 0.45, 0.15, -1.29],
+      ],
+      0.019,
     );
   }
-  let zs = [-2.31, 2.31];
-  for (let i = 1; i < (cheap ? 26 : 74); i++)
-    zs.push(-2.31 + (4.62 * i) / (cheap ? 26 : 74));
-  for (let sign of [-1, 1])
-    for (let i = 0; i <= 2; i++)
-      zs.push(sign * 1.43 + Math.cos((i * Math.PI) / 2) * 0.436);
+  piece(g, dark, 0, 0.095, -0.31, 1.59, 0.05, 2.36);
+  for (let j = 0; j < 3; j++)
+    piece(
+      g,
+      j === 2 ? lip : dark,
+      0,
+      0.14 + j * 0.068,
+      p - 0.13 - j * 0.16,
+      1.83 - j * 0.094,
+      0.045,
+      0.21,
+    ).rotation.x = 0.17;
+  piece(g, dark, 0, 0.7, -p + 0.24, 0.12, 0.53, 0.18);
+  piece(
+    g,
+    style.wing === 2 ? paint : dark,
+    0,
+    0.9,
+    -p + 0.22,
+    1.05,
+    0.085,
+    0.48,
+  );
+  piece(g, lip, 0, 0.993, -p + 0.28, 1.065, 0.051, 0.22);
+  piece(g, tail, 0, 0.34, -p + 0.22, 0.15, 0.14, 0.045);
+  oval(g, dark, 0, 0.646, 0.04, 0.308, 0.156, 0.429);
+  oval(g, lip, 0, 0.765, 0.02, 0.18, 0.194, 0.186);
+  oval(g, glass, 0, 0.788, 0.092, 0.174, 0.088, 0.145);
+  if (style.stripe)
+    line(
+      g,
+      accent,
+      [
+        [0, 0.59, 0.79],
+        [0, 0.46, 1.49],
+        [0, 0.29, p - 0.16],
+      ],
+      0.043,
+    );
+}
+function shell(g, id, m, style, cheap) {
+  const [wb, len, width, H, nose, back, glassEnd, r] = fleet[id],
+    w = width / 2,
+    L = len / 2,
+    truck = tall(id),
+    lux = id === 16,
+    classic = [1, 24, 23, 21, 22].includes(id),
+    high = truck || lux,
+    boxy = [17, 18, 19].includes(id),
+    wedge = [8, 9, 14, 15, 7].includes(id);
+  const { paint, dark, glass, silver, led, tail, accent } = m;
+  let floor = truck ? 0.25 : lux ? 0.18 : 0.128,
+    waist = high ? H * 0.596 : classic ? 0.855 : 0.824,
+    rear = high ? waist + 0.066 : classic ? 0.92 : 0.875,
+    fw = high ? 0.93 : wedge ? 0.84 : 0.808;
+  function section(z) {
+    let u = z / L,
+      n = Math.abs(u),
+      f = Math.exp(-(((Math.abs(z) - wb / 2) / 0.48) ** 2)),
+      x =
+        w *
+        (0.941 +
+          0.056 * f -
+          (u > 0 ? 1 - fw : 0.091) * n ** 12 +
+          0.037 * n ** 6);
+    let hood =
+      u < 0
+        ? rear + 0.035 * Math.sin(n * 3)
+        : waist + (nose - waist) * u ** 2 - 0.025 * u ** 7;
+    let d = Math.abs(Math.abs(z) - wb / 2),
+      R = r + 0.05;
+    let sill = d < R ? r + Math.sqrt(R * R - d * d) : floor;
+    let edge = Math.max(
+      hood - 0.036 + f * (high ? 0.066 : 0.143),
+      sill + 0.056,
+    );
+    return { hood, x, edge, sill };
+  }
+  let zs = [];
+  for (let j = 0, n = cheap ? 44 : 98; j <= n; j++) zs.push(-L + (len * j) / n);
+  for (let s of sides)
+    for (let side of sides)
+      for (let f of [1, 1.006]) zs.push((s * wb) / 2 + side * (r + 0.05) * f);
   zs.sort((a, b) => a - b);
-  zs = [...new Set(zs)];
-  for (let s of [-1, 1]) {
-    let rows = zs.map((z) => {
-      let [, w, h] = sample(z),
-        d = Math.abs(Math.abs(z) - 1.43),
-        f = Math.max(0, 1 - (d * d) / 0.45),
-        bottom =
-          d <= 0.437
-            ? 0.37 + Math.sqrt(Math.max(0, 0.436 ** 2 - d * d))
-            : 0.175;
-      h += id === 3 ? 0.19 : 0;
-      let edge = Math.max(h - 0.05 + 0.155 * f, bottom + 0.045);
+  for (let s of sides) {
+    let skin = zs.map((z) => {
+      let { hood: h, x, edge: e, sill: b } = section(z);
+      x *= s;
       return [
         [0, h, z],
-        [s * w * 0.51, h - 0.012, z],
-        [s * w * 0.69, h - 0.017 + 0.094 * f, z],
-        [s * w * 0.8, edge + 0.025, z],
-        [s * w * 0.958, edge, z],
-        [s * w, edge - 0.055, z],
-        [s * w * 1.005, bottom + (edge - bottom) * 0.61, z],
-        [s * w * 0.998, bottom, z],
-        [s * w * 0.92, bottom, z],
-        [s * w * 0.84, 0.19, z],
-        [0, 0.16, z],
+        [x * 0.46, h - 0.009, z],
+        [x * 0.635, h * 0.7 + e * 0.3 - 0.015, z],
+        [x * 0.79, e, z],
+        [x * 0.92, e + 0.004, z],
+        [x * 0.989, e - 0.044, z],
+        [x, e * 0.85 + b * 0.15, z],
+        [x * 0.986, b + (e - b) * 0.31, z],
+        [x, b, z],
+        [x * 0.88, b, z],
+        [x * 0.76, floor, z],
+        [0, floor, z],
       ];
     });
-    surface(body, color, rows);
-    for (let row of [rows[0], rows.at(-1)])
-      surface(body, color, [row, row.map(([x, y, z]) => [x, 0.18, z])]);
-    let roof = height,
-      base = id === 3 ? 1.01 : 0.824;
-    let cabin = [
-      [back, 0.82, base + 0.1],
-      [back + 0.22, 0.8, base + 0.19],
-      [id === 3 ? -1.64 : -0.81, id === 3 ? 0.773 : 0.702, roof - 0.035],
-      [id === 3 ? -1.42 : -0.57, id === 3 ? 0.768 : 0.695, roof],
-      [-0.06, 0.692, roof],
-      [0.16, 0.704, roof - 0.045],
-      [rake, 0.867, base],
+    surface(g, paint, skin);
+    for (let edge of [skin[0], skin.at(-1)])
+      surface(g, paint, [edge, edge.map(([x, y, z]) => [x, floor, z])]);
+    const roofStart =
+        back + (truck ? 0.24 : lux ? 0.52 : id === 2 ? 1.17 : 0.94),
+      front = glassEnd * (boxy ? 0.69 : classic ? 0.01 : 0.135);
+    let roofLine = [
+      [back, 0.82, section(back).hood + 0.01],
+      [back + (roofStart - back) * 0.5, 0.788, H * 0.76 + waist * 0.24],
+      [roofStart, 0.723, H - 0.034],
+      [roofStart + 0.15, 0.716, H],
+      [front - 0.1, 0.714, H],
+      [front, 0.72, H - 0.031],
+      [glassEnd, 0.856, section(glassEnd).hood - 0.018],
     ];
-    if (id === 3) {
-      box(body, dark, s * 0.648, 1.852, -0.69, 0.046, 0.052, 1.57);
-      box(body, dark, s * 0.808, 1.378, -0.51, 0.058, 0.768, 0.102).rotation.z =
-        s * 0.184;
-    }
-    let canopy = cabin.map(([z, w, y]) => [
-      [0, y, z],
-      [s * w * 0.77, y - 0.014, z],
-      [s * w, y - 0.049, z],
-      [s * 0.879, base - 0.025, z],
-    ]);
-    surface(body, glass, canopy);
+    let canopy = roofLine.map(([z, b, h]) => {
+      let x = s * w * (b + (truck ? 0.081 : 0));
+      return [
+        [0, h, z],
+        [x * 0.74, h - 0.008, z],
+        [x, h - 0.045, z],
+        [s * w * 0.913, section(z).edge - 0.006, z],
+      ];
+    });
+    surface(g, glass, canopy);
     surface(
-      body,
-      color,
+      g,
+      paint,
       canopy
         .slice(2, 6)
-        .map((r) => r.slice(0, 3).map(([x, y, z]) => [x, y + 0.009, z])),
+        .map((q) => q.slice(0, 3).map(([x, y, z]) => [x, y + 0.008, z])),
     );
     surface(
-      body,
-      color,
+      g,
+      paint,
       canopy
         .slice(0, 3)
-        .map((r) => r.slice(2).map(([x, y, z]) => [x + s * 0.01, y, z])),
+        .map((q) => q.slice(2).map(([x, y, z]) => [x + s * 0.012, y, z])),
     );
-    for (let i of [2, 3, 4, 5]) {
-      let strip = canopy.slice(i, i + 2).map((r) => {
-        let [x, y, z] = r[2];
-        return [
-          [x - s * 0.038, y + 0.022, z],
-          [x + s * 0.022, y + 0.007, z],
-          [x + s * 0.028, y - 0.034, z],
-        ];
-      });
-      surface(body, color, strip);
-    }
-    if (style.stripe)
-      surface(
-        body,
-        stripe,
-        rows.map((r) => [
-          [s * 0.03, r[0][1] + 0.004, r[0][2]],
-          [s * 0.18, r[0][1] - 0.004, r[0][2]],
-        ]),
+    line(
+      g,
+      paint,
+      canopy.slice(2).map((q) => q[2]),
+      high ? 0.035 : 0.028,
+    );
+    line(
+      g,
+      high ? silver : dark,
+      canopy.map((q) => q[3]).map(([x, y, z]) => [x + s * 0.006, y + 0.04, z]),
+      0.015,
+    );
+    if (high || classic) line(g, dark, [canopy[3][2], canopy[3][3]], 0.039);
+    if (truck || lux) {
+      let z = (front + roofStart) / 2;
+      line(
+        g,
+        dark,
+        [
+          [s * w * 0.78, H - 0.044, z],
+          [s * w * 0.92, waist, z],
+        ],
+        0.045,
       );
-    box(body, dark, s * 0.95, 0.16, 0, 0.145, 0.088, 1.99);
-    surface(body, dark, [
-      [
-        [s * 1.01, 0.28, -0.95],
-        [s * 1.041, 0.736, -0.95],
-      ],
-      [
-        [s * 0.989, 0.24, -0.39],
-        [s * 0.989, 0.5, -0.39],
-      ],
-    ]);
-    // Door shut lines, sill trim and bonnet crease
-    let seam = basic(0x08152a);
-    surface(body, seam, [
-      [
-        [s * 0.977, 0.76, 0.66],
-        [s * 0.98, 0.76, 0.673],
-      ],
-      [
-        [s * 0.991, 0.4, 0.696],
-        [s * 0.992, 0.4, 0.707],
-      ],
-      [
-        [s * 0.986, 0.2, 0.58],
-        [s * 0.986, 0.2, 0.59],
-      ],
-    ]);
-    box(body, color, s * 1.019, 0.192, 0, 0.041, 0.051, 1.97);
-    if (!cheap) {
-      let trim = metal(0x253343);
-      for (let i = 0; i < 4; i++)
-        box(
-          body,
-          trim,
-          s * 0.692,
-          0.212 + 0.03 * i,
-          2.311,
-          0.242,
-          0.014,
-          0.021,
-        ).rotation.y = s * 0.39;
-      for (let i = 0; i < 5; i++)
-        box(
-          body,
+      if (truck)
+        piece(
+          g,
           dark,
-          s * 0.419,
-          sample(1.16 + i * 0.061)[2] - 0.004 + (id === 3 ? 0.19 : 0),
-          1.16 + i * 0.061,
-          0.177,
-          0.009,
-          0.029,
+          s * w * 0.61,
+          H + 0.015,
+          (front + roofStart) / 2,
+          0.067,
+          0.047,
+          front - roofStart,
         );
     }
-    box(body, dark, s * 0.985, 0.736, -0.4, 0.02, 0.032, 0.22);
-    box(body, dark, s * 0.95, base + 0.046, 0.58, 0.27, 0.045, 0.066);
-    let mirror = mesh(
-      body,
-      new T.SphereGeometry(1, 14, 8),
-      color,
-      s * 1.108,
-      base + 0.098,
-      0.57,
-    );
-    mirror.scale.set(0.145, 0.066, 0.112);
-    // Sculpt a solid headlamp bezel that follows the leading fender.
-    let fasciaBlack = basic(0x080e18);
-    function fascia(rows, m, depth) {
-      surface(body, m, rows);
-      for (let edge of [
-        rows[0],
-        rows[1],
-        [rows[0][0], rows[1][0]],
-        [rows[0][1], rows[1][1]],
-      ])
-        surface(body, fasciaBlack, [
-          edge,
-          edge.map(([x, y, z]) => [x * 0.93, y - 0.087, z - depth]),
-        ]);
-    }
-    let lamp = (y, z, dy, dz, x = 0.405, w = 0.51) => [
-      [
-        [s * x, y, z],
-        [s * (x + w), y + dy, z + dz],
-      ],
-      [
-        [s * x, y + 0.024, z],
-        [s * (x + w), y + dy + 0.024, z + dz],
-      ],
-    ];
-    let baseline = nose - 0.18 + (id === 3 ? 0.19 : 0);
-    fascia(
-      [
-        [
-          [s * 0.32, baseline, 2.332],
-          [s * 0.754, baseline + 0.018, 2.332],
-        ],
-        [
-          [s * 0.398, baseline + 0.095, 2.332],
-          [s * 0.754, baseline + 0.11, 2.332],
-        ],
-      ],
-      fasciaBlack,
-      0.12,
-    );
-    for (let j = 0; j < 2; j++)
-      surface(
-        body,
-        led,
-        lamp(baseline + 0.018 + j * 0.039, 2.338, 0.016, 0, 0.391, 0.34),
+    let mid = wb / 2 - r - 0.073;
+    piece(g, dark, s * w * 0.932, floor + 0.015, 0, 0.157, 0.087, 2 * mid);
+    for (let z of high ? [-mid * 0.84, 0.28] : [-mid * 0.59]) {
+      piece(
+        g,
+        high ? silver : dark,
+        s * section(z).x * 0.991,
+        waist - 0.121,
+        z,
+        0.035,
+        0.035,
+        0.185,
       );
-    fascia(
-      [
-        [
-          [s * 0.42, 0.194, 2.345],
-          [s * 0.929, 0.194, 2.172],
-        ],
-        [
-          [s * 0.625, nose - 0.21, 2.349],
-          [s * 0.948, nose - 0.113, 2.156],
-        ],
-      ],
+      if (!cheap)
+        line(
+          g,
+          dark,
+          [0.84, 0.7, 0.47, 0.3].map((t) => [
+            s * section(z).x * 0.994,
+            Math.max(floor + 0.08, t * waist),
+            z - 0.21,
+          ]),
+          0.005,
+        );
+    }
+    let mz = glassEnd * 0.658;
+    line(
+      g,
       dark,
-      0.16,
+      [
+        [s * w * 0.855, waist + 0.012, mz],
+        [s * (w + 0.09), waist + 0.134, mz],
+      ],
+      0.025,
     );
-    surface(body, dark, [
-      [
-        [0, 0.191, 2.35],
-        [s * 0.37, 0.191, 2.35],
-      ],
-      [
-        [0, nose - 0.157, 2.35],
-        [s * 0.564, nose - 0.157, 2.35],
-      ],
-    ]);
-    for (let j = 0; j < 3; j++)
-      box(body, dark, 0, 0.236 + j * 0.051, 2.36, 0.79, 0.018, 0.025);
-    surface(body, dark, [
-      [
-        [0, 0.122, 2.41],
-        [s * 0.986, 0.122, 2.209],
-      ],
-      [
-        [0, 0.17, 2.41],
-        [s * 0.986, 0.17, 2.209],
-      ],
-      [
-        [0, 0.17, 2.12],
-        [s * 0.986, 0.17, 1.9],
-      ],
-    ]);
-    box(body, dark, s * 0.904, 0.37, -2.19, 0.155, 0.39, 0.16);
-    for (let j = 0; j < 2; j++) {
-      let x = s * (0.57 + j * 0.165);
+    oval(
+      g,
+      paint,
+      s * (w + 0.087),
+      waist + 0.14,
+      mz,
+      0.142,
+      high ? 0.096 : 0.067,
+      0.113,
+    );
+    oval(
+      g,
+      silver,
+      s * (w + 0.087),
+      waist + 0.14,
+      mz - 0.065,
+      0.115,
+      0.058,
+      0.042,
+    );
+    if (!high && !classic) {
+      surface(g, dark, [
+        [
+          [s * w * 0.969, floor + 0.11, -mid],
+          [s * w * 0.974, waist - 0.106, -mid],
+        ],
+        [
+          [s * w * 0.945, floor + 0.083, -0.26],
+          [s * w * 0.945, waist - 0.35, -0.23],
+        ],
+      ]);
+      line(
+        g,
+        id === 9 ? m.red : dark,
+        [
+          [s * w * 0.989, floor + 0.07, -mid],
+          [s * w * 0.945, floor + 0.052, 0.14],
+          [s * w * 0.991, floor + 0.14, mid],
+        ],
+        0.021,
+      );
+    }
+    if (style.stripe) {
+      surface(
+        g,
+        accent,
+        skin.map((row) => [
+          [s * 0.024, row[0][1] + 0.008, row[0][2]],
+          [s * 0.16, row[0][1] + 0.006, row[0][2]],
+        ]),
+      );
+      surface(
+        g,
+        accent,
+        canopy.slice(2, 6).map((q) => [
+          [s * 0.024, q[0][1] + 0.014, q[0][2]],
+          [s * 0.16, q[0][1] + 0.014, q[0][2]],
+        ]),
+      );
+    }
+    let rr = section(-L).x,
+      fx = section(L).x;
+    let round = [2, 10, 18, 19, 24].includes(id),
+      lightY = nose - 0.148;
+    if (wedge) {
+      lightY += 0.038;
+    }
+    if (round) {
+      for (let j = 0; j < ([10, 24].includes(id) ? 2 : 1); j++) {
+        let x = s * (fx * 0.71 - j * 0.181),
+          rad = [10, 24].includes(id) ? 0.086 : 0.119;
+        oval(g, dark, x, lightY, L + 0.012, rad + 0.02, rad + 0.02, 0.042);
+        mesh(
+          g,
+          new T.TorusGeometry(rad * 0.78, 0.015, 6, 24),
+          led,
+          x,
+          lightY,
+          L + 0.051,
+        );
+      }
+    } else {
+      if (wedge) {
+        // Wrap the lens and a forked running light across the sloping fender.
+        function at(z, u, lift) {
+          const { x, hood, edge } = section(z);
+          return [
+            s * x * u,
+            hood +
+              (edge - hood) * Math.min(1, Math.max(0, (u - 0.46) / 0.33)) +
+              lift,
+            z,
+          ];
+        }
+        const lens = [
+          [L, 0.53, 0.89],
+          [L - 0.12, 0.596, 0.916],
+          [L - 0.37, 0.727, 0.914],
+          [L - 0.59, 0.88, 0.894],
+        ];
+        surface(
+          g,
+          dark,
+          lens.map(([z, a, b]) => [
+            at(z, a, 0.016),
+            at(z, (a + b) / 2, 0.023),
+            at(z, b, 0.017),
+          ]),
+        );
+        line(
+          g,
+          led,
+          lens.map(([z, a, b]) => at(z, a + 0.006, 0.032)),
+          0.012,
+        );
+        line(
+          g,
+          led,
+          [
+            at(L - 0.11, 0.61, 0.034),
+            at(L - 0.21, 0.796, 0.042),
+            at(L - 0.36, 0.891, 0.034),
+          ],
+          0.012,
+        );
+      }
+      let lx = s * fx * 0.69;
+      if (!wedge)
+        piece(g, dark, lx, lightY, L + 0.016, fx * 0.545, 0.134, 0.067);
+      let sign = id % 2 === 0 ? 1 : -1;
+      if (!wedge)
+        line(
+          g,
+          led,
+          [
+            [s * fx * 0.456, lightY - 0.021, L + 0.055],
+            [s * fx * 0.696, lightY + 0.023 * sign, L + 0.058],
+            [s * fx * 0.93, lightY + 0.036, L + 0.055],
+          ],
+          0.013,
+        );
+      if (wedge) {
+        surface(g, dark, [
+          [
+            [s * 0.09, floor + 0.028, L + 0.063],
+            [s * 0.36, lightY - 0.026, L + 0.056],
+          ],
+          [
+            [s * fx * 0.96, floor + 0.045, L + 0.056],
+            [s * fx * 0.96, lightY - 0.026, L + 0.052],
+          ],
+        ]);
+        line(
+          g,
+          paint,
+          [
+            [s * 0.35, lightY - 0.036, L + 0.063],
+            [s * 0.59, floor + 0.078, L + 0.087],
+            [s * 0.913, floor + 0.016, L + 0.064],
+          ],
+          0.031,
+        );
+      }
+    }
+    piece(
+      g,
+      dark,
+      s * fx * 0.715,
+      (lightY + floor - 0.054) * 0.5,
+      L + 0.009,
+      0.409,
+      Math.max(0.081, lightY - floor - 0.13),
+      0.055,
+      0.038,
+    );
+    for (let k = 0; k < 3; k++)
+      box(
+        g,
+        high ? silver : dark,
+        s * fx * 0.726,
+        floor + 0.08 + k * 0.047,
+        L + 0.05,
+        0.313,
+        0.012,
+        0.013,
+      );
+    if (!cheap && [8, 9, 14, 15, 24, 2].includes(id))
+      for (let j = 0; j < 5; j++) {
+        let z = wb / 2 + j * 0.045;
+        box(
+          g,
+          dark,
+          s * 0.427,
+          section(z).hood - 0.002,
+          z,
+          0.221,
+          0.012,
+          0.024,
+        ).rotation.x = 0.1;
+      }
+    if ([6, 10, 21, 22].includes(id)) {
+      for (let j = 0; j < 2; j++)
+        mesh(
+          g,
+          new T.TorusGeometry(0.083, 0.022, 6, 24),
+          tail,
+          s * (0.7 - j * 0.221),
+          rear - 0.17,
+          -L - 0.062,
+        );
+    } else if (high || id === 1) {
+      for (let j = 0; j < 3; j++)
+        piece(
+          g,
+          tail,
+          s * (rr * 0.845 - j * 0.084),
+          rear - 0.19,
+          -L - 0.054,
+          0.049,
+          high ? 0.23 : 0.146,
+          0.034,
+        );
+    } else {
+      let bar = [
+        [s * 0.09, rear - 0.16, -L - 0.073],
+        [s * rr * 0.654, rear - 0.15, -L - 0.07],
+        [s * rr * 0.9, rear - 0.19, -L - 0.072],
+      ];
+      line(g, tail, bar, 0.021);
+      if (wedge)
+        line(
+          g,
+          tail,
+          [
+            bar[1],
+            [s * rr * 0.78, rear - 0.219, -L - 0.074],
+            [s * rr * 0.89, rear - 0.219, -L - 0.074],
+          ],
+          0.016,
+        );
+    }
+    for (let j = 0; j < (wedge ? 2 : 1); j++) {
+      let x = s * ((id === 10 ? 0.11 : rr * 0.726) - j * 0.15);
       mesh(
-        body,
-        new T.CylinderGeometry(0.083, 0.085, 0.19, 16),
+        g,
+        new T.CylinderGeometry(0.07, 0.075, 0.196, 20),
         silver,
         x,
-        0.244,
-        -2.32,
+        floor + 0.115,
+        -L - 0.032,
       ).rotation.x = Math.PI / 2;
       mesh(
-        body,
-        new T.CircleGeometry(0.067, 16),
-        basic(0x020205),
+        g,
+        new T.CircleGeometry(0.057, 20),
+        dark,
         x,
-        0.244,
-        -2.421,
+        floor + 0.115,
+        -L - 0.132,
       ).rotation.y = Math.PI;
     }
-    if (style.wing) box(body, dark, s * 0.582, 1.036, -2, 0.044, 0.275, 0.128);
   }
-  box(body, dark, 0, 0.46, -2.316, 1.73, 0.084, 0.078);
-  for (let s of [-1, 1]) {
-    box(body, dark, s * 0.664, 0.372, -2.326, 0.411, 0.098, 0.048);
-    for (let j = 0; j < 3; j++)
-      box(
-        body,
-        dark,
-        s * 0.624,
-        0.951 - j * 0.02,
-        -1.91 - j * 0.084,
-        0.38,
-        0.022,
-        0.05,
-      );
-  }
-  box(body, dark, 0, 0.612, -2.315, 1.78, 0.256, 0.054);
-  box(body, dark, 0, 0.204, -2.251, 1.64, 0.19, 0.248);
-  for (let i = -3; i <= 3; i++)
-    box(body, dark, i * 0.125, 0.158, -2.35, 0.032, 0.21, 0.2);
-  for (let s of [-1, 1])
-    for (let j = 0; j < 2; j++)
-      box(body, tail, s * 0.544, 0.625 + j * 0.067, -2.35, 0.653, 0.031, 0.03);
-  box(body, tail, 0, 0.692, -2.35, 0.5, 0.014, 0.03);
-  // Rear badge and license panel
-  let plate = document.createElement("canvas");
-  plate.width = 256;
-  plate.height = 64;
-  let ctx = plate.getContext("2d");
-  ctx.fillStyle = "#07131c";
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.font = "italic 900 38px sans-serif";
-  ctx.fillStyle = "white";
-  ctx.fillText("VELOCITY", 12, 46);
-  ctx.fillStyle = "#00dfff";
-  ctx.fillText("X", 216, 46);
-  let badge = mesh(
-    root,
-    new T.PlaneGeometry(0.54, 0.136),
-    new T.MeshBasicMaterial({ map: new T.CanvasTexture(plate) }),
+  let gw = high ? 0.753 : id === 6 ? 0.42 : 0.74,
+    gh = high ? nose - floor - 0.143 : nose - floor - 0.244;
+  piece(
+    g,
+    high ? silver : dark,
     0,
-    0.426,
-    -2.375,
+    floor + gh * 0.5 + 0.052,
+    L + 0.02,
+    gw,
+    gh,
+    0.071,
+    0.04,
   );
-  badge.rotation.y = Math.PI;
-  box(body, silver, 0, nose - 0.132, 2.333, 0.091, 0.046, 0.016);
-  if (style.wing)
-    box(body, style.wing === 2 ? color : dark, 0, 1.18, -2, 2.09, 0.054, 0.25);
+  if (!wedge)
+    for (let j = -8; j <= 8; j++)
+      box(
+        g,
+        high ? dark : silver,
+        (j * gw) / 18,
+        floor + gh * 0.5 + 0.052,
+        L + 0.059,
+        high ? 0.024 : 0.005,
+        gh * 0.89,
+        0.014,
+      );
+  piece(g, dark, 0, floor, L - 0.037, w * 1.805, 0.048, 0.256);
+  piece(
+    g,
+    dark,
+    0,
+    rear - 0.181,
+    -L - 0.004,
+    section(-L).x * 1.91,
+    0.258,
+    0.082,
+  );
+  piece(g, dark, 0, floor + 0.075, -L - 0.019, w * 1.822, 0.152, 0.113);
+  for (let j = -3; j <= 3; j++)
+    box(g, dark, j * 0.144, floor + 0.054, -L - 0.079, 0.016, 0.153, 0.133);
+  if ([17, 18, 19].includes(id)) {
+    mesh(
+      g,
+      new T.TorusGeometry(0.31, 0.117, 10, 32),
+      m.rubber,
+      0,
+      0.843,
+      -L - 0.151,
+    );
+    oval(g, dark, 0, 0.843, -L - 0.199, 0.294, 0.294, 0.061);
+  }
+  if (id === 7 || id === 9)
+    surface(g, dark, [
+      [
+        [-0.017, 1.135, -0.73],
+        [0.017, 1.135, -0.73],
+      ],
+      [
+        [-0.017, 0.92, -L],
+        [0.017, 0.92, -L],
+      ],
+      [
+        [-0.016, 1.17, -L],
+        [0.016, 1.17, -L],
+      ],
+    ]);
+}
+export function car(id, style = {}, cheap = false, low = false) {
+  const root = new T.Group(),
+    body = new T.Group(),
+    wheels = [],
+    lamps = [],
+    open = formula(id);
+  root.add(body);
+  body.userData.economy = cheap;
+  const [wb, l, w, H, nose, , , r] = fleet[id],
+    color = paint[style.paint ?? fleet[id][12]];
+  const silver = metal(0xabb8c4, 0.83, 0.22),
+    dark = metal(0x12171e, 0.48, 0.34),
+    rubber = metal(0x141519, 0.05, 0.79),
+    led = basic(0xeaffff),
+    tail = basic(0xec0d24),
+    reverse = basic(0x353844);
+  const m = {
+    paint: cheap
+      ? metal(color)
+      : new T.MeshPhysicalMaterial({
+          color,
+          clearcoat: style.paint === 14 ? 0.12 : 1,
+          clearcoatRoughness: 0.115,
+          metalness: 0.51,
+          roughness: style.paint === 14 ? 0.62 : 0.243,
+        }),
+    silver,
+    dark,
+    led,
+    tail,
+    rubber,
+    red: metal(0xfe341b),
+    glass: metal(0x11202c, 0.73, 0.105),
+    accent: metal(id === 12 ? 0xffae00 : id === 13 ? 0x00ffd8 : 0xe6edf9),
+    rim: [metal(0x636771, 0.88, 0.26), dark, metal(0xf5af44)][style.wheel || 0],
+  };
+  if (!id && art.concept && !cheap) concept(body, m, style);
+  else if (open) singleSeater(body, id, m, style);
+  else shell(body, id, m, style, cheap);
+  const wing = new T.Group();
+  if (style.wing && !open) {
+    for (let s of sides) box(wing, dark, s * 0.57, 0, 0, 0.042, 0.245, 0.092);
+    piece(
+      wing,
+      style.wing === 2 ? m.paint : dark,
+      0,
+      0.13,
+      0,
+      w * 0.949,
+      0.056,
+      0.252,
+    );
+    wing.position.set(0, tall(id) ? H : 1.025, -l * 0.428);
+    body.add(wing);
+  }
+  if (!open && ![17, 18, 19].includes(id)) {
+    let plate = document.createElement("canvas");
+    plate.width = 256;
+    plate.height = 64;
+    let ctx = plate.getContext("2d");
+    ctx.fillStyle = "#07131c";
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.font = "italic 900 38px sans-serif";
+    ctx.fillStyle = "white";
+    ctx.fillText("VELOCITY", 12, 46);
+    ctx.fillStyle = "#00dfff";
+    ctx.fillText("X", 216, 46);
+    mesh(
+      root,
+      new T.PlaneGeometry(0.49, 0.124),
+      new T.MeshBasicMaterial({ map: new T.CanvasTexture(plate) }),
+      0,
+      tall(id) ? 0.633 : 0.428,
+      id ? -l / 2 - 0.069 : -1.917,
+    ).rotation.y = Math.PI;
+  }
+  for (let s of sides)
+    box(
+      body,
+      reverse,
+      s * 0.34,
+      open ? 0.23 : 0.43,
+      id ? -l / 2 - 0.059 : -1.9,
+      0.104,
+      0.025,
+      0.04,
+    );
   batch(body);
-  if (cheap && low) bakeParts(body, [tail, led]);
-  let wheels = [];
-  for (let s of [-1, 1])
-    for (let f of [-1, 1]) {
+  if (cheap) bakeParts(body, [tail, led, reverse], low);
+  for (let s of sides)
+    for (let f of sides) {
       let pivot = new T.Group(),
         o = new T.Group();
       root.add(pivot);
       pivot.add(o);
-      pivot.position.set(s * 0.899, 0.383, f * 1.43);
-      function cyl(r, d, x, m) {
-        mesh(
-          o,
-          new T.CylinderGeometry(r, r, d, cheap ? 16 : 40),
-          m,
-          s * x,
-        ).rotation.z = Math.PI / 2;
-      }
-      cyl(0.391, 0.262, 0, rubber);
-      cyl(0.312, 0.018, 0.131, rim);
-      cyl(0.276, 0.022, 0.135, dark);
-      cyl(0.21, 0.023, 0.14, metal(0x5d6066));
-      cyl(0.065, 0.05, 0.15, rim);
-      if (!cheap) {
-        cyl(0.048, 0.056, 0.156, dark);
-        for (let j = 0; j < 5; j++) {
-          let a = j * 1.25664;
-          let lug = mesh(
-            o,
-            new T.CylinderGeometry(0.008, 0.008, 0.02, 6),
-            silver,
-            s * 0.182,
-            0.041 * Math.cos(a),
-            0.041 * Math.sin(a),
-          );
-          lug.rotation.z = Math.PI / 2;
-        }
-        box(o, metal(0xff3600), s * 0.15, 0, 0.19, 0.014, 0.185, 0.055);
-        for (let r of [0.31, 0.343, 0.362])
-          mesh(
-            o,
-            new T.TorusGeometry(r, 0.005, 5, 48),
-            rubber,
-            s * 0.132,
-          ).rotation.y = Math.PI / 2;
-      }
-      let n = cheap && low ? 5 : style.rim ? 12 : 7;
-      for (let j = 0; j < n; j++) {
-        let a = (j * 2 * Math.PI) / n;
-        box(
-          o,
-          rim,
-          s * 0.164,
-          0.16 * Math.cos(a),
-          0.16 * Math.sin(a),
-          0.025,
-          0.266,
-          0.026,
-        ).rotation.x = a + 0.13;
-        if (!cheap)
-          box(
-            o,
-            rim,
-            s * 0.165,
-            0.16 * Math.cos(a + 0.16),
-            0.16 * Math.sin(a + 0.16),
-            0.024,
-            0.266,
-            0.022,
-          ).rotation.x = a + 0.03;
-      }
-      batch(o);
-      if (cheap) bakeParts(o);
-      wheels.push({ pivot, o, f });
+      pivot.position.set(
+        s * (id === 0 ? 0.98 : w * 0.5 - (open ? 0.177 : 0.135)),
+        r,
+        (f * wb) / 2 + (id === 0 ? 0.09 : 0),
+      );
+      powertrain(o, s, r, style, cheap, open, m);
+      wheels.push({ pivot, o, f, r, s });
+      if (!cheap)
+        pool(root, 0, 0.84, 1.58, 0.977, 0.019).position.set(
+          pivot.position.x,
+          0.019,
+          pivot.position.z,
+        );
     }
-  let shadow = pool(root, 0, 4.65, 7.7, 1, 0.014);
-  if (!cheap) {
-    pool(root, 0, 3.6, 6.8, 1, 0.021);
-    for (let s of [-1, 1])
-      for (let f of [-1, 1]) {
-        let patch = pool(root, 0, 0.95, 1.9, 1, 0.027);
-        patch.position.set(0.91 * s, 0.027, 1.43 * f);
-      }
-  }
+  let shadow = pool(root, 0, w * 2.15, l * 1.61, 0.96);
+  if (!cheap) pool(root, 0, w * 1.61, l * 1.34, 1, 0.018);
   if (style.glow)
-    pool(root, style.glow === 1 ? 0x00cfff : 0xff3311, 4.8, 6, 0.67, 0.024);
-  let beam = pool(root, 0xd0eaff, 5, 13, 0.33, 0.055);
+    pool(
+      root,
+      style.glow === 1 ? 0x00cfff : 0xff4411,
+      w * 2.1,
+      l * 1.35,
+      0.72,
+      0.024,
+    );
+  let beam = pool(root, 0xd8ecff, 5, 13, 0.33, 0.052);
   beam.position.z = 6;
-  let lamps = [];
-  for (let s of [-1, 1])
-    for (let back of [false, true]) {
-      if (cheap && (!back || low)) continue;
-      let sprite = new T.Sprite(
-        new T.SpriteMaterial({
-          color: back ? 0xff1122 : 0x73cdff,
-          map: glowTexture(),
-          blending: T.AdditiveBlending,
-          transparent: true,
-          opacity: 0.64,
-          depthWrite: false,
-        }),
-      );
-      sprite.position.set(
-        s * 0.621,
-        back ? 0.664 : nose - 0.11 + (id === 3 ? 0.19 : 0),
-        back ? -2.42 : 2.36,
-      );
-      sprite.scale.set(0.92, 0.48, 1);
-      root.add(sprite);
-      lamps.push({ sprite, back });
-    }
-  return { root, body, wheels, tail, led, beam, lamps, shadow };
+  if (!open && id)
+    for (let s of sides)
+      for (let back of [false, true]) {
+        if (cheap && (low || !back)) continue;
+        let sprite = new T.Sprite(
+          new T.SpriteMaterial({
+            color: back ? 0xff1428 : 0x94dbff,
+            map: glowTexture(),
+            blending: T.AdditiveBlending,
+            transparent: true,
+            opacity: 0.53,
+            depthWrite: false,
+          }),
+        );
+        sprite.position.set(
+          s * 0.62,
+          back ? (tall(id) ? 1 : 0.71) : nose - 0.14,
+          (back ? -1 : 1) * (l / 2 + 0.1),
+        );
+        sprite.scale.set(0.94, 0.44, 1);
+        root.add(sprite);
+        lamps.push({ sprite, back });
+      }
+  root.traverse((o) => {
+    if (o.isMesh && !o.material.transparent) o.castShadow = true;
+  });
+  return { root, body, wheels, lamps, shadow, led, tail, beam, reverse, wing };
 }

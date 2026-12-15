@@ -18,7 +18,14 @@ export default defineConfig({
     },
   ],
   optimizeDeps: {
-    include: ["three", "three/addons/utils/BufferGeometryUtils.js"],
+    include: [
+      "three",
+      "three/addons/utils/BufferGeometryUtils.js",
+      "three/addons/loaders/GLTFLoader.js",
+      "three/addons/loaders/HDRLoader.js",
+      "three/addons/math/ImprovedNoise.js",
+      "three/addons/geometries/RoundedBoxGeometry.js",
+    ],
   },
   build: { target: "es2022", assetsInlineLimit: 50000 },
 });

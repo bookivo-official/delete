@@ -1,3 +1,4 @@
+import { periods, forecasts } from "./climate.js";
 import { cars, modes, time, stats, paint, upgrades } from "./data.js";
 import { names, track } from "./track.js";
 import { drivers } from "./race.js";
@@ -46,7 +47,8 @@ export function map(t) {
 const nav = ["Home", "Garage", "Career", "Records"];
 const mark =
   '<svg class="mark" viewBox="0 0 90 40"><path fill="white" d="M0 4H15L22 26 42 4H55L26 36H13Z"/><path fill="#00daff" d="M48 4H62L67 13 76 4H90L73 20 83 36H68L62 27 52 36H37L56 19Z"/></svg>';
-export const quality = ["Low", "Medium", "High", "Ultra"];
+export const classes = ["All", ...new Set(cars.map((c) => c[1]))];
+export const quality = ["Very low", "Low", "Medium", "High", "Ultra"];
 export function menu(page, p, o, id, r, tab) {
   let s = p.settings,
     v = p.styles[id],
@@ -64,16 +66,18 @@ export function menu(page, p, o, id, r, tab) {
     "back",
   );
   if (page === "Home")
-    c = `<section class="home"><h1>VELOCITY<span>X</span></h1><div class="choices">${btn("Play", icon("play") + "Play" + "<i>❯❯</i>", "primary race")}${btn("Mode", icon("flag") + "<span><small>Game mode</small>" + modes[o.Mode] + "</span>" + icon("right"), "choice")}${btn("Tracks", icon("track") + "<span><small>Track</small>" + names[o.Track] + "</span>" + icon("right"), "choice")}</div></section><aside>${arrow("prev", "left")}<div><small>${car[1]} &nbsp; / &nbsp; ${String(id + 1).padStart(2, "0")}</small><h3>${car[0]}</h3></div>${arrow("next", "right")}</aside>`;
+    c = `<section class="home"><small class="season">MOTORSPORT &nbsp; / &nbsp; SERIES 02</small><h1>VELOCITY<span>X</span></h1><div class="choices">${btn("Play", icon("play") + "Play" + "<i>❯❯</i>", "primary race")}${btn("Mode", icon("flag") + "<span><small>Game mode</small>" + modes[o.Mode] + "</span>" + icon("right"), "choice")}${btn("Tracks", icon("track") + "<span><small>Track</small>" + names[o.Track] + "</span>" + icon("right"), "choice")}</div></section><aside>${arrow("prev", "left")}<div><small>${car[1]} &nbsp; / &nbsp; ${String(id + 1).padStart(2, "0")}</small><h3>${car[0]}</h3></div>${arrow("next", "right")}</aside>`;
   else if (page === "Garage") {
     let options = ["Rims", "Wheel color", "Stripes", "Underglow", "Spoiler"];
-    c = `<section class="garage panel"><small>${car[1]} / 0${id + 1} OF 08</small><div class="switch">${arrow("prev", "left")}<h2>${car[0]}</h2>${arrow("next", "right")}</div><div class="tabs">${["Specs", "Style", "Tune"].map((x, i) => btn("tab" + i, x, i === tab ? "active" : "")).join("")}</div><article>${
+    c = `<section class="garage panel">${opt("Category", classes, o.Category)}<small>${car[1]} / ${String(id + 1).padStart(2, "0")} OF 25</small><div class="switch">${arrow("prev", "left")}<h2>${car[0]}</h2>${arrow("next", "right")}</div><div class="tabs">${["Specs", "Style", "Tune"].map((x, i) => btn("tab" + i, x, i === tab ? "active" : "")).join("")}</div><article>${
       tab === 0
         ? [
             ["Top speed", Math.round(a.max * 3.6) + " km/h"],
             ["Acceleration", a.a + " m/s²"],
             ["Handling", Math.round(80 * a.h)],
             ["Mass", a.m + " kg"],
+            ["Drivetrain", a.engine + " • " + a.drive],
+            ["Output", a.torque + " Nm • " + a.gears + " speed"],
             ["Braking", a.b + " m/s²"],
             ["Nitro", a.n.toFixed(1) + " s"],
           ]
@@ -110,11 +114,11 @@ export function menu(page, p, o, id, r, tab) {
                 ),
               )
               .join("")
-    }</article>${btn("Select", own ? (p.car === id ? "Drive" : "Select car") : "Buy • CR " + number(car[10]), "primary")}${back}</section>`;
+    }</article>${btn("Test", "Test drive", "trial")}${btn("Select", own ? (p.car === id ? "Drive" : "Select car") : "Buy • CR " + number(car[10]), "primary")}${back}</section>`;
   } else if (page === "Paused" || page === "Results") {
     let end = page === "Results",
       m = r.mode;
-    return `<div class="veil"><section class="panel ${end ? "wide" : ""}"><small>${names[r.track]} / ${modes[m]}</small><h2>${!end ? "Paused" : m === 0 ? "Position " + r.pos + " / " + r.all.length : m === 1 ? ["Gold", "Silver", "Bronze", "Finished"][r.medal] : number(r.score) + " PTS"}</h2>${
+    return `<div class="veil"><section class="panel ${end ? "wide" : ""}"><small>${names[r.track]} / ${modes[m]}</small><h2>${!end ? "Paused" : m === 0 ? "Position " + r.pos + " / " + r.all.length : m === 1 ? (r.invalid ? "Invalid lap" : ["Gold", "Silver", "Bronze", "Finished"][r.medal]) : number(r.score) + " PTS"}</h2>${
       end
         ? `<div class="columns"><div>${row("Finish", time(r.clock)) + row("Best lap", time(r.best)) + row("Avg / peak km/h", Math.round(((r.laps * r.t.len) / r.clock) * 3.6) + " / " + r.peak) + row("Passes / hits", r.passes + " / " + r.hits) + row("Drift points", r.score)}</div><div>${
             m === 0
@@ -146,8 +150,8 @@ export function menu(page, p, o, id, r, tab) {
                     .join("")
                 : row("Goal", "5,000 pts")
           }</div></div><h3>+ ${r.reward.credits} CR &nbsp; + ${r.reward.xp} XP</h3><p>${r.reward.fresh.join(" • ")}</p>`
-        : btn("Resume", "Resume", "primary")
-    }${btn("Play", end ? "Race again" : "Restart", end ? "primary" : "")}${end ? btn("Next Race", "Next race") : ""}${btn("Garage", "Garage") + btn("Home", "Main menu")}</section></div>`;
+        : btn("Resume", "Resume", "primary") + btn("Photo", "Photo mode")
+    }${btn("Play", end ? "Race again" : "Restart", end ? "primary" : "")}${end ? btn("Replay", "Watch replay") + btn("Next Race", "Next race") : ""}${btn("Garage", "Garage") + btn("Home", "Main menu")}</section></div>`;
   } else {
     let title = page;
     if (page === "Mode" || page === "Tracks") {
@@ -158,7 +162,7 @@ export function menu(page, p, o, id, r, tab) {
               .map((m, i) =>
                 btn(
                   "mode" + i,
-                  icon(["flag", "track", "car"][i]) +
+                  icon(["flag", "track", "car", "track"][i]) +
                     "<span>" +
                     m +
                     "<small>" +
@@ -166,6 +170,7 @@ export function menu(page, p, o, id, r, tab) {
                       "Race the grid",
                       "Beat the clock",
                       "Chain slides • 5,000 pts",
+                      "Cruise without a timer",
                     ][i] +
                     "</small></span>",
                   o.Mode === i ? "choice selected" : "choice",
@@ -179,7 +184,8 @@ export function menu(page, p, o, id, r, tab) {
                   o.Difficulty,
                 ) +
                 opt("Laps", ["1", "2", "3", "4", "5"], o.Laps) +
-                opt("Rivals", [1, 2, 3, 4, 5, 6, 7], o.Rivals)
+                opt("Rivals", [1, 2, 3, 4, 5, 6, 7], o.Rivals) +
+                opt("Class", ["Mixed grid", "Same class"], o.Class)
               : o.Mode === 1
                 ? t.targets
                     .map((v, i) =>
@@ -199,20 +205,31 @@ export function menu(page, p, o, id, r, tab) {
                       ? "Complete one event"
                       : (track(i).len / 1000).toFixed(2) +
                         " km • " +
-                        ["Medium", "Easy", "Expert", "Medium", "Hard"][i]) +
+                        [
+                          "Medium",
+                          "Easy",
+                          "Expert",
+                          "Medium",
+                          "Hard",
+                          "Technical",
+                          "Off-road",
+                        ][i]) +
                     "</small></span>",
                   i === o.Track ? "choice selected" : "choice",
                 ),
               )
               .join("");
-      c += btn("Home", "Confirm", "primary");
+      c +=
+        opt("Time", periods, o.Time) +
+        opt("Weather", forecasts, o.Weather) +
+        btn("Home", "Confirm", "primary");
     }
     if (page === "Career")
       c =
         `<label>Driver<input maxlength="14" value="${escapeName(p.name)}" id="username"></label>` +
         row("Level " + level, p.xp + " XP") +
         row("Wins", p.wins) +
-        row("Garage", p.owned.length + " / 8") +
+        row("Garage", p.owned.length + " / 25") +
         "<h3>Achievements " +
         p.awards.length +
         "/22</h3><p>" +
@@ -253,13 +270,37 @@ export function menu(page, p, o, id, r, tab) {
     if (page === "Settings")
       c =
         opt("Quality", quality, s.Quality) +
-        ["Scale", "Steering", "Camera", "Engine", "Music", "Effects"]
+        [
+          "Scale",
+          "Steering",
+          "Camera",
+          "Master",
+          "Engine",
+          "Opponents",
+          "Music",
+          "Ambience",
+          "Interface",
+          "Effects",
+        ]
           .map(
             (k) =>
               `<label>${k}<input type=range data-range="${k}" value="${s[k]}" min="${["Scale", "Steering", "Camera"].includes(k) ? 50 : 0}" max="${["Steering", "Camera"].includes(k) ? 150 : 100}"></label>`,
           )
           .join("") +
-        ["Sound", "Ghost", "Shake", "Touch", "FPS"]
+        [
+          "Sound",
+          "Ghost",
+          "Shake",
+          "Touch",
+          "FPS",
+          "WeatherFX",
+          "Shadows",
+          "Vegetation",
+          "Terrain",
+          "Distance",
+          "Reflections",
+          "Particles",
+        ]
           .map((k) => opt(k, ["Off", "On"], s[k]))
           .join("") +
         btn("Controls", "Controls") +
@@ -282,7 +323,7 @@ export function menu(page, p, o, id, r, tab) {
           .join("") + btn("DefaultKeys", "Defaults");
     if (page === "Credits")
       c =
-        "<p>VELOCITY X</p><p>Original procedural vehicles, circuits and synthesized soundtrack.</p><p>Three.js • MIT<br>Inter, Barlow Condensed and Orbitron • SIL Open Font License</p>";
+        "<p>VELOCITY X</p><p>Original circuits and chassis work • Car Concept by Eric Chadwick / Darmstadt Graphics Group (CC BY 4.0), adapted. Poly Haven (CC0). Engine loops by domasx2, Looneybits and DerMeehdrescher. See ASSETS.md for licenses.</p><p>Three.js • MIT<br>Inter, Barlow Condensed and Orbitron • SIL Open Font License</p>";
     if (page === "How to play")
       c =
         [
@@ -293,6 +334,7 @@ export function menu(page, p, o, id, r, tab) {
           ["Nitro", "Shift"],
           ["Camera / recovery", "C / R"],
           ["Lights / sound", "L / M"],
+          ["Photo / look back", "P / hold B"],
           ["Pause", "Esc"],
         ]
           .map((x) => row(...x))
@@ -323,22 +365,28 @@ export function display(r, p, view = 0) {
   };
   set(
     "position",
-    `<small>${modes[m]}</small><h3>${m === 0 ? "P" + r.pos + " / " + r.all.length : m === 1 ? "Sector " + Math.min(3, me.cp + 1) : number(Math.floor(r.score + r.bank)) + " PTS"}</h3>${m === 0 ? "LAP " + r.lap + " / " + r.laps : m === 1 ? "GOLD " + time(r.t.targets[0]) : "GOAL 5,000 • " + Math.round(Math.abs(me.slide) * 57.3) + "° • " + r.combo.toFixed(1) + "s"}`,
+    m === 3
+      ? "<small>Free drive</small><h3>" + names[r.track] + "</h3>"
+      : `<small>${modes[m]}</small><h3>${m === 0 ? "P" + r.pos + " / " + r.all.length : m === 1 ? "Sector " + Math.min(3, me.cp + 1) : number(Math.floor(r.score + r.bank)) + " PTS"}</h3>${m === 0 ? "LAP " + r.lap + " / " + r.laps : m === 1 ? "GOLD " + time(r.t.targets[0]) : "GOAL 5,000 • " + Math.round(Math.abs(me.slide) * 57.3) + "° • " + r.combo.toFixed(1) + "s"}`,
   );
   set(
     "timer",
-    time(Math.max(0, s - me.lapStart)) +
-      "<small>BEST " +
-      time(m === 1 ? p.records[r.track]?.time : r.best) +
-      " • CP " +
-      me.cp +
-      "/" +
-      r.laps * 3 +
-      "</small>",
+    m === 3
+      ? ""
+      : r.invalid
+        ? "INVALID"
+        : time(Math.max(0, s - me.lapStart)) +
+          "<small>BEST " +
+          time(m === 1 ? p.records[r.track]?.time : r.best) +
+          " • CP " +
+          me.cp +
+          "/" +
+          r.laps * 3 +
+          "</small>",
   );
   set(
     "speed",
-    `<b>${me.v < 0 ? "R" : Math.min(7, 1 + Math.floor(v / 14))}</b> ${Math.round(v * 3.6)} <small>KM/H</small><div class="rpm"><i style="width:${((v % 14) / 14) * 100}%"></i></div><div class="nitro"><i style="width:${(me.nitro / me.spec.n) * 100}%"></i></div><small>NITRO</small>`,
+    `<b>${me.v < 0 ? "R" : me.gear}</b> ${Math.round(v * 3.6)} <small>KM/H</small><div class="rpm"><i style="width:${(me.rpm / me.spec.redline) * 100}%"></i></div><div class="nitro"><i style="width:${(me.nitro / me.spec.n) * 100}%"></i></div><small>NITRO</small>`,
   );
   set(
     "notice",
@@ -376,4 +424,19 @@ export function display(r, p, view = 0) {
     point.setAttribute("cx", xy[0]);
     point.setAttribute("cy", xy[1]);
   });
+}
+
+export function photoPanel(l) {
+  return `<div class="panel lens"><small>PHOTO MODE • Drag to orbit</small>
+${[
+  ["height", 0.6, 5],
+  ["zoom", 3.6, 10],
+  ["fov", 25, 85],
+]
+  .map(
+    ([k, min, max]) =>
+      `<label>${k}<input type="range" min="${min}" max="${max}" step=".1" data-range="${k}" value="${l[k]}"></label>`,
+  )
+  .join("")}
+${opt("Filter", ["Natural", "Mono", "Sepia", "Vivid"], 0) + btn("Capture", "Save JPG", "primary") + btn("Hide", "Hide controls") + btn("Paused", "Back")}</div>${btn("Hide", "Show", "reveal")}`;
 }

@@ -1,0 +1,27 @@
+
+> velocity-x@2.0.0 test
+> node test.mjs
+
+0 0 time 35.28 place 1 contacts 3 drift 0
+0 1 time 18.57 place 1 contacts 0 drift 0
+0 2 time 20.92 place 1 contacts 0 drift 961
+1 0 time 52.97 place 1 contacts 7 drift 0
+1 1 time 27.03 place 1 contacts 0 drift 0
+1 2 time 30.72 place 1 contacts 0 drift 1441
+2 0 time 52.30 place 1 contacts 8 drift 0
+2 1 time 26.47 place 1 contacts 0 drift 0
+2 2 time 30.40 place 1 contacts 0 drift 7084
+3 0 time 47.80 place 1 contacts 8 drift 0
+3 1 time 24.97 place 1 contacts 0 drift 0
+3 2 time 28.52 place 1 contacts 0 drift 4422
+4 0 time 40.97 place 1 contacts 6 drift 0
+4 1 time 21.18 place 1 contacts 0 drift 0
+4 2 time 24.05 place 1 contacts 0 drift 5377
+5 0 time 57.35 place 1 contacts 5 drift 0
+5 1 time 28.75 place 1 contacts 0 drift 0
+5 2 time 32.82 place 1 contacts 0 drift 5389
+6 0 time 67.17 place 1 contacts 5 drift 0
+6 1 time 35.03 place 1 contacts 0 drift 0
+6 2 time 41.13 place 1 contacts 0 drift 4299
+63 races passed, upgrades, barrier, reset, reverse, nitro and corrupt JSON checks passed
+Migration, 25 launch speeds, snow grip and invalid time checks passed

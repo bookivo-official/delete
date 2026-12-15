@@ -1,3 +1,15 @@
+import { source } from "./assets.js";
+let ui,
+  ambient,
+  rivals,
+  samples = [],
+  voices = [],
+  ignition,
+  lastCar,
+  gear,
+  filter,
+  starter,
+  noise;
 let ctx,
   gain,
   osc,
@@ -21,7 +33,49 @@ export function init(s) {
   }
   gain = volume(ctx.destination);
   bus = volume(gain);
-  engine = volume(gain);
+  filter = ctx.createBiquadFilter();
+  filter.connect(gain);
+  engine = volume(filter);
+  ui = volume(gain);
+  ambient = volume(gain);
+  rivals = volume(filter);
+  async function sample(name, i) {
+    try {
+      const buffer = await ctx.decodeAudioData(
+        await (await fetch(source(name))).arrayBuffer(),
+      );
+      if (i === 3) {
+        ignition = buffer;
+        if (lastCar) start();
+        return;
+      }
+      const node = ctx.createBufferSource(),
+        g = volume(filter);
+      node.buffer = buffer;
+      node.loop = true;
+      node.connect(g);
+      node.start();
+      samples[i] = { node, g };
+    } catch (e) {
+      console.warn("Synth fallback", name);
+    }
+  }
+  [
+    "loop_0.wav",
+    "acc_05570.mp3",
+    "acc_5500.ogg",
+    "engine_start_01.mp3",
+  ].forEach(sample);
+  for (let i = 0; i < 7; i++) {
+    let pan = ctx.createStereoPanner(),
+      o = ctx.createOscillator(),
+      g = volume(pan);
+    pan.connect(rivals);
+    o.type = "triangle";
+    o.connect(g);
+    o.start();
+    voices.push({ g, pan, o });
+  }
   music = volume(gain);
   wind = volume(bus);
   osc = [1, 2, 3].map((x, i) => {
@@ -43,6 +97,11 @@ export function init(s) {
   n.buffer = b;
   n.loop = true;
   n.connect(wind);
+  noise = ctx.createBiquadFilter();
+  noise.type = "bandpass";
+  noise.Q.value = 0.65;
+  n.connect(noise);
+  noise.connect(ambient);
   n.start();
   update(s);
   tone(65, 0.48, 140);
@@ -51,7 +110,7 @@ export function tone(
   hz = 480,
   len = 0.08,
   to = hz * 0.64,
-  out = bus,
+  out = ui,
   type = "sine",
 ) {
   if (!ctx) return;
@@ -68,34 +127,95 @@ export function tone(
   o.start();
   o.stop(t + len);
 }
-export function update(s, r) {
+function start() {
+  if (!ignition) return;
+  starter = ctx.createBufferSource();
+  starter.buffer = ignition;
+  starter.connect(bus);
+  starter.start(0, 0, 2.35);
+}
+export function update(s, r, view) {
   if (!ctx) return;
   let t = ctx.currentTime,
     c = r?.me,
     v = Math.abs(c?.v || 0),
-    rpm = v % 14;
-  function set(g, value) {
-    g.gain.setTargetAtTime(value, t, 0.045);
+    rpm = c?.rpm || 900;
+  const set = (g, x) => g.gain.setTargetAtTime(x, t, 0.045);
+  if (c !== lastCar) {
+    starter?.stop();
+    if (c && !c.ignited) {
+      c.ignited = true;
+      start();
+    }
+    lastCar = c;
+    gear = c?.gear;
   }
-  set(gain, s.Sound);
-  set(bus, s.Effects * 0.009);
+  if (c && gear !== c.gear) {
+    tone(133, 0.125, 42, bus, "triangle");
+    gear = c.gear;
+  }
+  const rev = rpm / (c?.spec.redline || 7000),
+    level = c ? s.Engine * 0.01 * (c.shift ? 0.55 : c.brake ? 0.52 : 1) : 0;
+  const high = /six|Hybrid|V10|V12/i.test(c?.spec.engine);
+  set(gain, s.Sound * s.Master * 0.01);
+  set(ui, s.Interface * 0.01);
+  set(bus, s.Effects * 0.007);
+  set(music, s.Music * 0.006);
+  set(engine, level * (0.047 + 0.033 * rev));
+  set(rivals, c ? s.Opponents * 0.01 : 0);
+  filter.frequency.setTargetAtTime(view === 3 ? 820 : 7500, t, 0.07);
   set(
-    engine,
+    ambient,
     c
-      ? s.Engine *
-          (0.00042 + Math.min(1, v / 55) * 0.00024 + (c.boost ? 0.00016 : 0))
+      ? s.Ambience *
+          0.01 *
+          ([0.19, 0.24, 0.25, 0.39, 0.31, 0.32, 0.42][r.track] +
+            (r.weather === 3 ? 0.8 : r.weather === 2 ? 0.46 : 0))
       : 0,
   );
-  set(music, s.Music * 0.008);
+  noise.frequency.setTargetAtTime(
+    r?.weather === 3 ? 3400 : r?.track === 3 ? 380 : 620,
+    t,
+    0.14,
+  );
   set(
     wind,
-    c ? v * 0.002 + (c.boost ? 0.51 : 0) + (r.impact > 0 ? r.impact : 0) : 0,
+    c ? v * 0.006 + (c.boost ? 0.43 : 0) + (r.impact > 0 ? r.impact : 0) : 0,
   );
-  osc.forEach((o, i) =>
+  samples.forEach(({ node, g }, i) => {
+    node.playbackRate.setTargetAtTime(
+      i ? 0.49 + rev * 0.99 : 0.51 + 0.81 * rev,
+      t,
+      0.047,
+    );
+    set(
+      g,
+      level *
+        (i === 0 ? 0.24 * (1 - rev) : i === (high ? 2 : 1) ? 0.42 : 0.042),
+    );
+  });
+  voices.forEach(({ g, pan, o }, i) => {
+    const a = r?.all[i + 1];
+    if (!a) {
+      set(g, 0);
+      return;
+    }
+    const len = r.t.len,
+      dz = a.s - c.s - Math.round((a.s - c.s) / len) * len,
+      dx = a.x - c.x;
+    set(g, 0.18 / (1 + (dx * dx + dz * dz) / 95));
+    pan.pan.setTargetAtTime(Math.tanh(dx / 5), t, 0.055);
     o.frequency.setTargetAtTime(
-      (i + 1) * (35 + (c?.id || 0) * 2 + rpm * 6 + v * 0.6),
+      (a.rpm / 32) * (1 + (Math.sign(dz) * (v - a.v)) / 345),
       t,
       0.055,
+    );
+  });
+  osc.forEach((o, i) =>
+    o.frequency.setTargetAtTime(
+      ((i + 1) * rpm) / (high ? 18 : c?.spec.engine === "Diesel" ? 39 : 26),
+      t,
+      0.042,
     ),
   );
   if (t > beat) {

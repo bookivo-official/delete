@@ -9,14 +9,25 @@ let renderer = new T.WebGLRenderer({
     powerPreference: "high-performance",
   }),
   cam = new T.PerspectiveCamera(36, 1, 0.045, 2500),
-  room = studio(),
+  room,
   vehicle,
   mirror,
   models = [],
   world,
   fx;
+export const lens = {
+  angle: 0,
+  height: 2.1,
+  zoom: 6,
+  fov: 48,
+  back: false,
+  filter: "none",
+};
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+renderer.shadowMap.type = T.PCFShadowMap;
 let showroomKey;
-let angle = 0.866,
+let angle = 0.736,
   zoom = 1,
   drag,
   clock = 0,
@@ -33,6 +44,7 @@ function release(o) {
   let mats = new Set(),
     gs = new Set();
   o.traverse((x) => {
+    x.shadow?.dispose();
     if (x.isInstancedMesh) x.dispose();
     if (x.geometry) gs.add(x.geometry);
     if (x.material) mats.add(x.material);
@@ -40,13 +52,15 @@ function release(o) {
   gs.forEach((g) => g.dispose());
   mats.forEach((m) => {
     if (!m.map?.userData.shared) m.map?.dispose();
+    m.normalMap?.dispose();
     m.dispose();
   });
   o.removeFromParent();
 }
 export function resize(s) {
   renderer.setPixelRatio(
-    (Math.min(devicePixelRatio, [0.64, 0.94, 1.3, 1.8][s.Quality]) * s.Scale) /
+    (Math.min(devicePixelRatio, [0.52, 0.73, 1, 1.32, 1.8][s.Quality]) *
+      s.Scale) /
       100,
   );
   renderer.setSize(innerWidth, innerHeight, false);
@@ -54,6 +68,7 @@ export function resize(s) {
   cam.updateProjectionMatrix();
 }
 export function showroom(i, p) {
+  room ??= studio();
   let key = i + JSON.stringify(p.styles[i]);
   if (showroomKey === key) return;
   showroomKey = key;
@@ -71,7 +86,7 @@ export function showroom(i, p) {
   room.add(mirror);
 }
 export function resetOrbit() {
-  angle = 0.866;
+  angle = 0.736;
   zoom = 1;
 }
 export function rotate(d) {
@@ -83,6 +98,7 @@ canvas.onpointerdown = (e) => {
 };
 canvas.onpointermove = (e) => {
   if (drag != null) {
+    lens.angle -= (e.clientX - drag) * 0.009;
     angle -= (e.clientX - drag) * 0.009;
     drag = e.clientX;
   }
@@ -91,13 +107,14 @@ canvas.onlostpointercapture = () => (drag = null);
 canvas.onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.0006, 0.82, 1.36));
 export const perspective = () => view;
 export function camera() {
-  view = (view + 1) % 4;
+  view = (view + 1) % 5;
   last = 0;
   canvas.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 230 });
-  return ["Chase", "Close chase", "Hood", "Driver"][view];
+  return ["Chase", "Close chase", "Hood", "Driver", "Orbit"][view];
 }
 export function clearRace() {
   if (world) {
+    renderer.shadowMap.enabled = false;
     release(world.scene);
     world = null;
     models = [];
@@ -107,10 +124,13 @@ export function clearRace() {
 }
 export function grid(r, p) {
   clearRace();
-  world = environment(r.t, p.settings.Quality);
+  world = environment(r.t, p.settings, r.options);
+  lens.back = false;
+  view = 0;
+  renderer.shadowMap.enabled = p.settings.Shadows && p.settings.Quality > 1;
   last = 0;
-  cam.far = p.settings.Quality === 0 ? 410 : 2500;
-  world.dome.scale.setScalar(p.settings.Quality === 0 ? 0.24 : 1);
+  cam.far = 3000;
+
   models = r.all.map((c, i) => {
     let m = car(
       c.id,
@@ -118,7 +138,7 @@ export function grid(r, p) {
         ? { paint: [1, 3, 11, 5, 9, 2, 12][i - 1], wing: i % 2 }
         : p.styles[c.id],
       !!i,
-      !p.settings.Quality,
+      p.settings.Quality < 2,
     );
     world.scene.add(m.root);
     return m;
@@ -210,12 +230,19 @@ export function draw(dt, page, p, r, lights) {
       ghost.rotation.set(-t.at(s).slope, t.at(s).a - a[2], 0, "YXZ");
     }
   }
+  let view = page === "Replay" ? 0 : perspective(),
+    photo = page === "Photo",
+    orbit = photo || r.angle === 2 || view === 4 || lens.back;
+  lights = lights ?? world.auto ?? false;
   models.forEach(
-    ({ root, body, wheels, led, tail, beam, lamps, shadow }, i) => {
+    (
+      { root, body, wheels, led, tail, beam, lamps, shadow, reverse, wing },
+      i,
+    ) => {
       let c = r.all[i],
         at = t.at(c.s);
       root.visible = !i
-        ? view !== 3
+        ? orbit || view !== 3
         : !c.finish &&
           Math.abs(c.s - me.s) < (p.settings.Quality ? 210 : 110) &&
           !(c.s < me.s && c.s > me.s - 10 && Math.abs(c.x - me.x) < 1.8);
@@ -225,15 +252,19 @@ export function draw(dt, page, p, r, lights) {
         sprite.material.opacity = back ? (c.brake ? 0.96 : 0.44) : 0.68;
       }
       shadow.position.x = -0.16 - Math.sin(at.a) * 0.17;
-      root.position.copy(t.world(c.s, c.x, 0.063));
+      root.position.copy(t.world(c.s, c.x, 0.028));
+      reverse.color.setHex(c.v < -0.1 ? 0xffffff : 0x242633);
+      wing.rotation.x = c.brake ? 0.16 : 0;
       root.rotation.set(
         -at.slope,
         at.a - c.slide - Math.atan2(c.side, Math.abs(c.v) + 12),
-        0,
+        -t.bank(c.s),
         "YXZ",
       );
       body.rotation.set(-c.pitch, 0, c.tilt);
-      wheels.forEach(({ pivot, o, f }) => {
+      body.position.y = c.heave;
+      wheels.forEach(({ pivot, o, f, r, s }) => {
+        pivot.position.y = r + Math.min(0.026, Math.abs(c.heave));
         pivot.rotation.y = f > 0 ? -c.steer * 0.38 : 0;
         o.rotation.x = c.wheel;
       });
@@ -243,9 +274,15 @@ export function draw(dt, page, p, r, lights) {
     },
   );
   let speed = Math.max(0, me.v) / 90;
-  let dist = [7.65, 5.72, -0.84, -0.16][view],
-    height = [3.28, 1.96, 1.13, 1.17][view];
-  if (me.id === 3 && view >= 2) height += 0.32;
+  let dist = [7.65, 5.72, -0.84, -0.16][Math.min(view, 3)],
+    height = [3.28, 1.96, 1.13, 1.17][Math.min(view, 3)];
+  if (view < 2) height += Math.max(0, me.spec.height - 1.3) * 0.92;
+  else height = Math.max(height, me.spec.hood + 0.42);
+  if (view === 2) dist = -me.spec.length * 0.295;
+  if (orbit) {
+    dist = 6;
+    height = 2;
+  }
   let ease = last ? Math.min(1, dt * 9) : 1;
   camDist = mix(camDist, dist, ease);
   camHigh = mix(camHigh, height, ease);
@@ -260,6 +297,24 @@ export function draw(dt, page, p, r, lights) {
     clamp(me.x + me.side * 0.32, -8.5, 8.5),
     view < 2 ? 0.74 : 1,
   );
+  if (orbit) {
+    let a = photo
+        ? lens.angle
+        : lens.back
+          ? Math.PI
+          : lens.angle + clock * 0.27,
+      d = photo ? lens.zoom : 6.5;
+    target = t.world(me.s, me.x, me.spec.height * 0.54);
+    goal = t.world(
+      me.s - Math.cos(a) * d,
+      clamp(me.x + Math.sin(a) * d, -9.1, 9.1),
+      photo ? lens.height : 2.32,
+    );
+  }
+  if (r.angle === 1) {
+    goal = t.world(Math.floor(me.s / 68) * 68 + 53, 8.8, 1.44);
+    target = t.world(me.s, me.x, 0.74);
+  }
   let smooth = last ? 1 - Math.exp(-dt * p.settings.Camera * 0.12) : 1;
   // Smooth the look direction independently of forward motion and frame rate.
   if (last && dt) look.add(goal.clone().sub(cam.position));
@@ -267,15 +322,19 @@ export function draw(dt, page, p, r, lights) {
   look.lerp(target, dt ? Math.max(smooth, view >= 2 ? 0.65 : 0.25) : 0);
   if (p.settings.Shake && r.impact > 0)
     cam.position.y += Math.sin(clock * 77) * r.impact * 0.22;
+  if (orbit || r.angle === 1 || !dt) look.copy(target);
   cam.lookAt(look);
   cam.fov = mix(
     cam.fov,
     (mobile ? Math.max(0, 1 - cam.aspect) * 42 : 0) +
-      [55, 61, 69, 76][view] +
+      [55, 61, 69, 76, 46][view] +
       speed * 9 +
       (me.boost ? 10 : 0),
     last ? Math.min(1, dt * 5) : 1,
   );
+  if (photo) cam.fov = lens.fov;
+  if (r.angle === 1)
+    cam.fov = 18 + 35 * Math.exp(-goal.distanceTo(target) / 15);
   cam.setViewOffset(
     innerWidth,
     innerHeight,
@@ -298,7 +357,7 @@ export function draw(dt, page, p, r, lights) {
       o.rotation.set(
         -Math.PI / 2 - a.slope,
         a.a - Math.atan2(me.side, me.v),
-        0,
+        -t.bank(me.s),
         "YXZ",
       );
       o.scale.y = len + 0.24;
@@ -310,7 +369,16 @@ export function draw(dt, page, p, r, lights) {
     prior = me.s;
   }
   if (!r.drifting) prior = me.s;
-  if (dt && (r.drifting || me.boost || r.impact > 0 || Math.abs(me.x) > 7.6)) {
+  if (
+    dt &&
+    p.settings.Particles &&
+    (me.dirt ||
+      (r.options.Weather >= 2 && r.options.Weather <= 3 && me.v > 8) ||
+      r.drifting ||
+      me.boost ||
+      r.impact > 0 ||
+      Math.abs(me.x) > 7.6)
+  ) {
     let o = fx.find((o, i) => !o.visible && i < 8 + 12 * p.settings.Quality);
     if (o) {
       o.visible = true;
@@ -332,9 +400,23 @@ export function draw(dt, page, p, r, lights) {
       o.material.opacity = o.life;
       o.visible = o.life > 0;
     }
+  world.auto = world.update(cam, r, dt);
   renderer.render(world.scene, cam);
 }
 export const memory = () => ({
   ...renderer.info.memory,
   calls: renderer.info.render.calls,
 });
+
+export function capture() {
+  let c = document.createElement("canvas");
+  c.width = canvas.width;
+  c.height = canvas.height;
+  let ctx = c.getContext("2d");
+  ctx.filter = lens.filter;
+  ctx.drawImage(canvas, 0, 0);
+  let a = document.createElement("a");
+  a.href = c.toDataURL("image/jpeg", 0.97);
+  a.download = "Velocity-X.jpg";
+  a.click();
+}

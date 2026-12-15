@@ -1,4 +1,4 @@
-import { stats } from "./data.js";
+import { cars, stats } from "./data.js";
 import { clamp, mix } from "./track.js";
 export const drivers = ["Mika", "Jett", "Sora", "Rafa", "Kaia", "Leon", "Axel"];
 function racer(id, u, s, x) {
@@ -20,13 +20,28 @@ function racer(id, u, s, x) {
     cp: 0,
     lapStart: 0,
     wheel: 0,
+    rpm: 950,
+    gear: 1,
+    shift: 0,
+    heave: 0,
+    spring: 0,
     tilt: 0,
     pitch: 0,
   };
 }
 export class Race {
-  constructor(track, mode, laps, diff, count, profile) {
+  constructor(track, mode, laps, diff, count, profile, options = {}) {
     this.t = track;
+    this.options = options;
+    this.weather = options.Weather || 0;
+    const rivals = cars
+      .map((_, i) => i)
+      .filter(
+        (i) =>
+          i !== profile.car &&
+          (!options.Class || cars[i][1] === cars[profile.car][1]),
+      );
+    if (!rivals.length) rivals.push(profile.car);
     this.track = track.id;
     this.mode = mode;
     this.laps = mode ? 1 : laps;
@@ -46,14 +61,14 @@ export class Race {
     for (let i = 0; !mode && i < count; i++)
       this.all.push(
         racer(
-          (profile.car + i + 1) % 8,
+          rivals[(i + profile.car) % rivals.length],
           [],
           8 * (1 + (i >> 1)),
           i % 2 ? 2.5 : -2.5,
         ),
       );
     Object.assign(this, {
-      clock: -3,
+      clock: mode === 3 ? 0 : -3,
       pos: this.all.length,
       score: 0,
       combo: 0,
@@ -78,7 +93,8 @@ export class Race {
     c.s = Math.max(0, c.s - 3);
     c.x = c.side = c.v = c.slide = c.steer = 0;
     this.bank = this.combo = 0;
-    this.say("Back on track");
+    this.invalid = this.mode === 1;
+    this.say(this.invalid ? "Lap invalid • reset" : "Back on track");
   }
   ai(c, i, dt) {
     let t = this.t,
@@ -183,15 +199,49 @@ export class Race {
         );
       let slip = a.hand && speed > 9,
         limit = p.max * (c.boost ? 1.22 : 1);
+      let fraction = speed / p.max,
+        prev = c.gear;
+      c.shift = Math.max(0, c.shift - dt);
+      if (!c.shift) {
+        if (c.gear < p.gears && fraction > p.ratios[c.gear - 1] * 0.964)
+          c.gear++;
+        else if (c.gear > 1 && fraction < p.ratios[c.gear - 2] * 0.81) c.gear--;
+        if (prev !== c.gear) c.shift = p.shift;
+      }
+      c.throttle = !!a.gas;
+      const rev = clamp(fraction / p.ratios[c.gear - 1], 0.09, 1),
+        load = 1 - 0.49 * (rev - 0.69) ** 2;
+      c.rpm = mix(c.rpm, Math.max(835, rev * p.redline), Math.min(1, dt * 15));
+      const traction = [1, 0.99, 0.88, 0.74, 0.95, 0.62][this.weather],
+        rough = t.id === 6;
+      const torque = p.torque / p.m,
+        launch = mix(
+          clamp(0.72 + torque * 0.74, 0.81, 1.25) *
+            (p.drive === "AWD" ? 1.11 : 1),
+          1,
+          clamp(speed / 35, 0, 1),
+        );
       let acc =
-        (a.gas ? p.a : 0) +
+        (a.gas
+          ? p.a *
+            load *
+            launch *
+            (c.shift ? 0.34 : 1) *
+            (rough ? p.rough : 1) *
+            Math.sqrt(traction)
+          : 0) +
         (c.boost ? 18 : 0) -
-        (a.brake ? (v > 0 ? p.b : 6) : 0) -
-        (v * speed * p.a) / p.max ** 2;
+        (a.brake ? (v > 0 ? p.b * traction : 6) : 0) -
+        ((v * speed * p.a) / p.max ** 2) * (0.78 + 0.145 * p.drag);
+      if (rough) acc -= v * (1 - p.rough) * 0.099;
       if (!a.gas && !a.brake) acc -= Math.sign(v) * Math.min(speed / dt, 2.2);
-      if (dirt || slip) acc -= v * (dirt ? 0.43 : 0.115);
+      if (dirt || slip) acc -= v * (dirt ? 0.51 * (1.42 - p.rough) : 0.115);
       c.v = clamp(v + acc * dt, -10, Math.max(limit, v - dt * 9));
-      let grip = p.g * (dirt ? 0.58 : 1),
+      let grip =
+          p.g *
+          traction *
+          (dirt || rough ? p.rough : 1) *
+          (1 + p.downforce * fraction * fraction * 0.36),
         centrifugal = k * v * v;
       // Reduce remaining steering grip at high speed or under heavy braking.
       let available = clamp(
@@ -200,8 +250,7 @@ export class Race {
         1.08,
       );
       let force =
-        c.steer *
-        p.h *
+        ((c.steer * p.h * 2.78) / p.wheelbase) *
         clamp(speed * 1.18, 0, 29) *
         Math.sign(v) *
         (slip ? 1.35 : 1) *
@@ -232,16 +281,31 @@ export class Race {
       }
       c.tilt = mix(
         c.tilt,
-        clamp((force - centrifugal) * 0.0014, -0.06, 0.06),
+        clamp(
+          ((force - centrifugal) * 0.024 * p.cg) / p.stiffness,
+          -0.128,
+          0.128,
+        ),
         dt * 6,
       );
       c.pitch = mix(c.pitch, clamp(acc * 0.002, -0.038, 0.038), dt * 7);
-      c.wheel += (c.v * dt) / 0.36;
+      c.wheel += (c.v * dt) / p.radius;
+      let bump =
+        (rough || dirt ? 1 : 0.075) *
+        Math.sin(c.s * 1.32) *
+        Math.cos(c.s * 0.35) *
+        p.travel;
+      c.spring +=
+        ((bump - c.heave) * p.stiffness ** 2 * 4 -
+          c.spring * p.stiffness * 2.5) *
+        dt;
+      c.heave += c.spring * dt;
+      c.dirt = rough || dirt;
       c.s = Math.max(
         -40,
         c.s + c.v * dt * Math.cos(c.slide) * clamp(1 - k * c.x, 0.72, 1.3),
       );
-      if (c.s >= ((c.cp + 1) * t.len) / 3) {
+      if (this.mode !== 3 && c.s >= ((c.cp + 1) * t.len) / 3) {
         c.cp++;
         if (!i) {
           this.splits.push(this.clock);
@@ -262,7 +326,12 @@ export class Race {
           b = this.all[j],
           dx = a.x - b.x,
           ds = a.s - b.s;
-        if (a.finish || b.finish || Math.abs(dx) > 2.12 || Math.abs(ds) > 4.6)
+        if (
+          a.finish ||
+          b.finish ||
+          Math.abs(dx) > 2.12 ||
+          Math.abs(ds) > (a.spec.length + b.spec.length) / 2
+        )
           continue;
         this.hit(a);
         this.hit(b);
@@ -276,7 +345,7 @@ export class Race {
           let front = ds > 0 ? a : b,
             back = ds > 0 ? b : a,
             imp = Math.max(0, back.v - front.v);
-          back.s = front.s - 4.61;
+          back.s = front.s - (a.spec.length + b.spec.length) / 2 - 0.01;
           let ratio = front.spec.m / (front.spec.m + back.spec.m);
           back.v -= imp * 1.42 * ratio;
           front.v += imp * 0.69 * (1 - ratio);

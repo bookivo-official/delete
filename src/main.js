@@ -1,8 +1,15 @@
+import { Replay } from "./replay.js";
+import { btn } from "./ui.js";
+let replay;
 import "@fontsource/orbitron/latin-900.css";
 import "@fontsource/barlow-condensed/latin-800-italic.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-800.css";
 import "./style.css";
+import { prepare } from "./assets.js";
+import { names } from "./track.js";
+import { lens, capture } from "./render.js";
+import { classes, photoPanel } from "./ui.js";
 import { defaults, load, save, cars, reward, time } from "./data.js";
 import { menu, hud, display, controls } from "./ui.js";
 import {
@@ -21,21 +28,52 @@ import { Race } from "./race.js";
 import * as audio from "./audio.js";
 let binding;
 let p = load(),
-  o = { Mode: 0, Track: 0, Difficulty: 1, Laps: 1, Rivals: 6 },
+  o = {
+    Mode: 0,
+    Track: 2,
+    Class: 0,
+    Time: 0,
+    Weather: 0,
+    Category: 0,
+    Difficulty: 1,
+    Laps: 1,
+    Rivals: 6,
+  },
   id = p.car,
   r,
   page = "Home",
   tab = 0,
-  lights = true,
+  lights = null,
   keys = {},
   ui = document.querySelector("#ui"),
   intro = document.querySelector("#intro"),
   delay;
-intro.querySelector("progress").value = 1;
-intro.onclick = () => {
-  audio.init(p.settings);
-  intro.remove();
-};
+let busy = false;
+async function loading(trackId, build) {
+  busy = true;
+  document.body.append(intro);
+  intro.innerHTML =
+    '<strong>VELOCITY <i>X</i></strong><h3></h3><progress max="1"></progress><small></small><p>Release nitro to recharge. Press C to change camera.</p>';
+  intro.querySelector("h3").textContent =
+    cars[id][0] + " / " + (names[trackId] || "Studio");
+  function progress(n, label) {
+    intro.querySelector("progress").value = n;
+    intro.querySelector("small").textContent =
+      Math.round(n * 100) + "% • " + label;
+  }
+  try {
+    await prepare(trackId, progress);
+    build();
+    progress(1, "Ready");
+    intro.remove();
+  } catch (err) {
+    console.error(err);
+    intro.innerHTML = "<h3>Could not load scene</h3><button>Reload</button>";
+    intro.querySelector("button").onclick = () => location.reload();
+  } finally {
+    busy = false;
+  }
+}
 function toast(msg) {
   let el = document.querySelector("#toast");
   if (el) {
@@ -45,25 +83,71 @@ function toast(msg) {
   }
 }
 function render() {
-  ui.innerHTML = page === "Race" ? hud(r, p) : menu(page, p, o, id, r, tab);
+  ui.innerHTML =
+    page === "Replay"
+      ? '<div class="playback"><small>REPLAY</small>' +
+        btn("Angle", ["Chase", "Trackside", "Orbit"][replay.camera]) +
+        btn("Slow", replay.slow ? "0.35×" : "1×") +
+        btn("Results", "End replay") +
+        "</div>"
+      : page === "Photo"
+        ? photoPanel(lens)
+        : page === "Race"
+          ? hud(r, p)
+          : menu(page, p, o, id, r, tab);
   ui.dataset.page = page;
   if (page === "Race") display(r, p, perspective());
 }
 function go(next) {
+  if (next !== "Photo") document.querySelector("canvas").style.filter = "none";
   keys = {};
   binding = null;
+  if (next !== "Race") lens.back = false;
   if (next === "Home") resetOrbit();
   page = next;
-  if (!["Race", "Paused", "Results"].includes(next)) {
+  if (!["Race", "Paused", "Results", "Photo", "Replay"].includes(next)) {
+    replay = null;
     clearRace();
     r = null;
     if (!["Garage", "Home"].includes(next)) id = p.car;
     showroom(id, p);
   }
   render();
-  audio.update(p.settings, page === "Race" ? r : null);
+  audio.update(p.settings, page === "Race" ? r : null, perspective());
 }
 function action(a) {
+  if (busy) return;
+  if (a === "Replay") {
+    replay.start(r);
+    go("Replay");
+    return;
+  }
+  if (a === "Angle") {
+    replay.camera = (replay.camera + 1) % 3;
+    render();
+    return;
+  }
+  if (a === "Slow") {
+    replay.slow = !replay.slow;
+    render();
+    return;
+  }
+  if (a === "Capture") {
+    draw(0, page, p, r, lights);
+    capture();
+    return;
+  }
+  if (a === "Hide") {
+    ui.classList.toggle("minimal");
+    return;
+  }
+  ui.classList.remove("minimal");
+  if (a === "Photo") {
+    lens.angle = -0.82;
+    lens.filter = "none";
+    go("Photo");
+    return;
+  }
   audio.init(p.settings);
   audio.tone();
   let style = p.styles[id];
@@ -78,25 +162,31 @@ function action(a) {
     render();
     return;
   }
-  if (a === "Play" || a === "Next Race") {
-    if (a === "Next Race") o.Track = (o.Track + 1) % 5;
-    if (!p.owned.includes(id)) {
-      go("Garage");
-      return;
+  if (["Play", "Test", "Next Race"].includes(a)) {
+    let test = a === "Test" || (a === "Play" && r?.test);
+    if (a === "Next Race") o.Track = (o.Track + 1) % names.length;
+    if (!test && !p.owned.includes(id)) return go("Garage");
+    if (!test) {
+      p.car = id;
+      save(p);
     }
-    p.car = id;
-    save(p);
-    r = new Race(
+    let event = new Race(
       track(o.Track),
-      o.Mode,
+      test ? 3 : o.Mode,
       o.Laps + 1,
       o.Difficulty,
       o.Rivals + 1,
-      p,
+      { ...p, car: id },
+      { ...o },
     );
-    grid(r, p);
-    go("Race");
-    return;
+    event.test = test;
+    return loading(o.Track, () => {
+      r = event;
+      replay = new Replay();
+      lights = null;
+      grid(r, p);
+      go("Race");
+    });
   }
   if (a === "Resume") return go("Race");
   if (a === "Cam") {
@@ -129,7 +219,13 @@ function action(a) {
   }
   if (a === "Limit") p.settings.Limit = p.settings.Limit === 60 ? 30 : 60;
   else if (a === "next" || a === "prev") {
-    id = (id + (a === "next" ? 1 : 7)) % 8;
+    do {
+      id = (id + (a === "next" ? 1 : cars.length - 1)) % cars.length;
+    } while (
+      page === "Garage" &&
+      o.Category &&
+      cars[id][1] !== classes[o.Category]
+    );
     if (page === "Home" && !p.owned.includes(id)) {
       tab = 0;
       go("Garage");
@@ -162,7 +258,10 @@ function action(a) {
     return go("Home");
   } else {
     if (a === "Home" || a === "Garage") {
-      id = p.car;
+      if (a !== "Garage" || !r?.test) {
+        id = p.car;
+        o.Category = 0;
+      }
       tab = 0;
     }
     return go(a);
@@ -184,6 +283,10 @@ ui.onpointerover = (e) => {
 };
 ui.oninput = (e) => {
   let { range } = e.target.dataset;
+  if (page === "Photo" && range) {
+    lens[range] = +e.target.value;
+    return;
+  }
   if (range) {
     p.settings[range] = +e.target.value;
     save(p);
@@ -193,6 +296,23 @@ ui.oninput = (e) => {
 ui.onchange = (e) => {
   let k = e.target.dataset.k,
     v = +e.target.value;
+  if (k === "Filter") {
+    lens.filter = [
+      "none",
+      "grayscale(1)",
+      "sepia(.65)",
+      "contrast(1.25) saturate(1.25)",
+    ][v];
+    document.querySelector("canvas").style.filter = lens.filter;
+    return;
+  }
+  if (k === "Category") {
+    o.Category = v;
+    id = v ? cars.findIndex((c) => c[1] === classes[v]) : p.car;
+    showroom(id, p);
+    render();
+    return;
+  }
   if (e.target.id === "username")
     p.name = e.target.value.replace(/[^a-zA-Z0-9 _-]/g, "") || "Racer";
   else if (k in p.settings) {
@@ -253,7 +373,7 @@ window.onkeydown = (e) => {
     if (page === "Race") e.preventDefault();
     return;
   }
-  intro.remove();
+  if (busy) return;
   audio.init(p.settings);
   if (
     ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(k) &&
@@ -272,6 +392,9 @@ window.onkeydown = (e) => {
     ]?.focus();
     return;
   }
+  if (page === "Replay" && k === "Escape") return go("Results");
+  if (page === "Photo" && k === "Escape") return action("Paused");
+  if (page === "Race" && k === "KeyP") return action("Photo");
   if (k === "Escape")
     return action(
       page === "Race" ? "Paused" : page === "Paused" ? "Resume" : "Home",
@@ -286,7 +409,9 @@ window.onkeydown = (e) => {
   keys[k] = true;
   if (k === "KeyC") action("Cam");
   if (k === "KeyR") r.reset();
-  if (k === "KeyL") lights = !lights;
+  if (k === "KeyL")
+    lights = lights === null ? ![0, 4].includes(r.track) : !lights;
+  if (k === "KeyB") lens.back = true;
 };
 function logical(code) {
   let b = p.settings.Bindings;
@@ -295,7 +420,10 @@ function logical(code) {
     (controls[code] ? "unused" : code)
   );
 }
-window.onkeyup = (e) => (keys[logical(e.code)] = false);
+window.onkeyup = (e) => {
+  keys[logical(e.code)] = false;
+  if (e.code === "KeyB") lens.back = false;
+};
 window.onblur = () => {
   keys = {};
   if (page === "Race") go("Paused");
@@ -325,11 +453,11 @@ function update(dt, cmd) {
   let wasBoost = r.me.boost,
     count = Math.ceil(-r.clock),
     hit = r.hits,
-    gear = Math.floor(r.me.v / 14),
     cp = r.me.cp;
   while (dt > 1e-8 && !r.done) {
     let h = Math.min(dt, 1 / 120);
     r.step(h, cmd);
+    replay.record(r);
     dt -= h;
   }
   if (!wasBoost && r.me.boost) {
@@ -344,7 +472,6 @@ function update(dt, cmd) {
       ?.catch(() => {});
   }
   if (r.hits > hit) audio.tone(130, 0.22, 26, undefined, "sawtooth");
-  if (gear !== Math.floor(r.me.v / 14)) audio.tone(110, 0.07, 42);
   if (count > Math.ceil(-r.clock) && count > 0)
     audio.tone(count === 1 ? 940 : 510, 0.28);
   if (cp !== r.me.cp && r.mode === 1 && p.records[r.track]) {
@@ -377,16 +504,33 @@ function loop(now) {
   if (now - prev < 1000 / p.settings.Limit - 0.8) return;
   let dt = Math.min(0.5, (now - prev) / 1000);
   prev = now;
-  if (page === "Race") update(dt, input());
-  audio.update(p.settings, page === "Race" ? r : null);
+  if (page === "Replay") {
+    let state = replay.step(dt);
+    if (!state) go("Results");
+    else {
+      draw(dt, page, p, state, lights);
+      audio.update(p.settings, state, 0);
+      drawnPage = page;
+      return;
+    }
+  }
+  if (!busy && page === "Race") update(dt, input());
+  audio.update(p.settings, page === "Race" ? r : null, perspective());
   if (
     page === "Race" ||
+    page === "Photo" ||
     page === "Garage" ||
     page === "Home" ||
     drawnPage !== page ||
     lastDraw + 1500 < now
   ) {
-    draw(page === "Paused" ? 0 : dt, page, p, r, lights);
+    draw(
+      ["Photo", "Paused", "Results"].includes(page) ? 0 : dt,
+      page,
+      p,
+      r,
+      lights,
+    );
     lastDraw = now;
     drawnPage = page;
   }
@@ -400,12 +544,11 @@ function loop(now) {
   }
 }
 resize(p.settings);
-go("Home");
-intro.querySelector("progress").value = 2;
-draw(0, page, p);
-intro.querySelector("progress").value = 3;
-setTimeout(() => intro.remove(), 1050);
-requestAnimationFrame(loop);
+loading(undefined, () => {
+  go("Home");
+  draw(0, page, p);
+  requestAnimationFrame(loop);
+});
 if (import.meta.env.DEV)
   window.qa = {
     get r() {
@@ -413,6 +556,9 @@ if (import.meta.env.DEV)
     },
     get p() {
       return p;
+    },
+    get view() {
+      return perspective();
     },
     get page() {
       return page;

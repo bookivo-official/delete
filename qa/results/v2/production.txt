@@ -1,0 +1,18 @@
+ready ms 2665.89999999851 156.0.8078.79
+0 {
+  samples: 39,
+  fps: 3.4536977287395434,
+  intervals: [ 8, 285, 1130 ],
+  size: [ 499, 280 ],
+  speed: '2 64 KM/H\nNITRO',
+  heap: 40159399
+}
+3 {
+  samples: 9,
+  fps: 0.5991207902403892,
+  intervals: [ 9, 1489, 5761 ],
+  size: [ 960, 540 ],
+  speed: '1 40 KM/H\nNITRO',
+  heap: 42374753
+}
+offline HUD 1 errors []

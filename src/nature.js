@@ -1,0 +1,386 @@
+import * as T from "three";
+import { mesh, box, metal, basic } from "./car.js";
+import { art } from "./assets.js";
+import { clamp, mix } from "./track.js";
+import { ImprovedNoise } from "three/addons/math/ImprovedNoise.js";
+const noise = new ImprovedNoise();
+const random = (n) => {
+  let k = Math.sin(n * 78.478) * 31771;
+  return k - Math.floor(k);
+};
+function ridges(x, z) {
+  let h = 0,
+    amplitude = 0.58;
+  for (let i = 0; i < 7; i++) {
+    h += amplitude * (1 - Math.abs(noise.noise(x, z, 11.3)));
+    x = x * 2.13 + 0.15;
+    z = z * 2.09 - 0.61;
+    amplitude *= 0.495;
+  }
+  return h;
+}
+function horizon(scene, t, q) {
+  const desert = t.id === 1,
+    coast = t.id === 3;
+  const sectors = 120 + q * 42,
+    depth = 31 + q * 8;
+  let geometry = new T.PlaneGeometry(1, 1, sectors, depth),
+    p = geometry.attributes.position,
+    uv = geometry.attributes.uv,
+    colors = [];
+  for (let j = 0; j <= depth; j++)
+    for (let i = 0; i <= sectors; i++) {
+      let a = (Math.PI * 2 * i) / sectors,
+        u = j / depth,
+        r = 465 + u * 1330,
+        x = r * Math.sin(a),
+        z = r * Math.cos(a),
+        h = ridges(x / 316, z / 316);
+      let y =
+        (h - 0.655) * (desert ? 355 : 790) * Math.min(1, u * 3.9) +
+        Math.min(1, u * 5) * 96 -
+        82;
+      if (desert) y = Math.floor(y / 11) * 10 + (y % 11) * 0.44;
+      if (coast) y = x > 0 ? y * 0.48 : -45;
+      let n = j * (sectors + 1) + i;
+      p.setXYZ(n, x + 209, y, z + 158);
+      uv.setXY(n, (i / sectors) * 46, y / 74 + u * 9);
+    }
+  geometry.computeVertexNormals();
+  for (let i = 0; i < p.count; i++) {
+    let h = p.getY(i),
+      s = Math.abs(geometry.attributes.normal.getY(i));
+    let c = new T.Color(desert ? 0xb7542c : 0x243f36).lerp(
+      new T.Color(desert ? 0xed9551 : 0x615b56),
+      clamp((h - 32) / 120 + (0.47 - s), 0, 1),
+    );
+    if (!desert)
+      c.lerp(new T.Color(0xf3f8ff), clamp((h + s * 103 - 227) / 66, 0, 1));
+    colors.push(c.r, c.g, c.b);
+  }
+  geometry.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  let mat = new T.MeshStandardMaterial({
+    side: T.DoubleSide,
+    vertexColors: true,
+    roughness: 1,
+    map: art.rock_face_03Diffuse || null,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `
+ #ifdef USE_MAP
+ vec3 stone=texture2D(map,vMapUv).rgb;
+ diffuseColor.rgb *= mix(vec3(.66)+stone*1.74,vec3(1.),smoothstep(.23,.86,vColor.b));
+ #endif
+ `,
+    );
+  };
+  mesh(scene, geometry, mat);
+}
+// Compose a branch from several twigs in the Poly Haven foliage atlas.
+function branchMap(type) {
+  let canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 384;
+  let c = canvas.getContext("2d"),
+    img = art.fir_tree_01?.image;
+  c.strokeStyle = "#433931";
+  c.lineWidth = 5;
+  c.beginPath();
+  c.moveTo(192, 390);
+  c.lineTo(192, 39);
+  c.stroke();
+  for (let i = 0; i < 28; i++) {
+    c.save();
+    c.translate(192, 362 - i * 10);
+    c.rotate((i % 2 ? 1 : -1) * (0.7 + random(i) * 0.51));
+    let len = (155 - i * 3) * (1 + random(i + type) * 0.3);
+    if (img) c.drawImage(img, 157, 219, 173, 186, -len * 0.495, -len, len, len);
+    else {
+      c.fillStyle = "#37522e";
+      c.fillRect(-8, -len, 16, len);
+    }
+    c.restore();
+  }
+  if (img) c.drawImage(img, 157, 219, 173, 186, 108, 0, 168, 154);
+  let map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+// A pair of crossed crown cards per distant tree replaces individual boughs.
+// Bake from the same twig atlas to keep the outline and tint consistent.
+function distantCrown(branch) {
+  const atlas = document.createElement("canvas");
+  atlas.width = 256;
+  atlas.height = 512;
+  const ctx = atlas.getContext("2d");
+  for (let i = 0; i < 86; i++) {
+    const t = i / 86,
+      size = 22 + 92 * (1 - t) * (0.73 + random(i) * 0.35);
+    ctx.save();
+    ctx.translate(128, 456 - t * 423);
+    ctx.rotate((i % 2 ? -1 : 1) * (1.21 + 0.34 * random(i)));
+    ctx.drawImage(branch.image, -size * 0.44, -size, size * 0.88, size);
+    ctx.restore();
+  }
+  const map = new T.CanvasTexture(atlas);
+  map.colorSpace = T.SRGBColorSpace;
+  const geo = new T.BufferGeometry();
+  geo.setAttribute(
+    "position",
+    new T.Float32BufferAttribute(
+      [
+        -0.25, 0, 0, 0.25, 0, 0, -0.25, 1, 0, 0.25, 1, 0, 0, 0, -0.25, 0, 0,
+        0.25, 0, 1, -0.25, 0, 1, 0.25,
+      ],
+      3,
+    ),
+  );
+  geo.setAttribute(
+    "uv",
+    new T.Float32BufferAttribute(
+      [0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1],
+      2,
+    ),
+  );
+  geo.setIndex([0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7]);
+  return [
+    geo,
+    new T.MeshBasicMaterial({
+      map,
+      color: 0x789373,
+      alphaTest: 0.24,
+      side: T.DoubleSide,
+    }),
+  ];
+}
+function branches(kind, detail) {
+  let verts = [],
+    uv = [],
+    index = [],
+    n = detail ? 42 : 21;
+  for (let i = 0; i < n; i++) {
+    let p = i / n,
+      y = 0.11 + 0.88 * p,
+      a = i * 2.399 + kind,
+      r = (0.068 + (1 - p) * 0.152) * (0.83 + random(i * 7 + kind) * 0.58);
+    let b = verts.length / 3,
+      h = 0.09 + random(i) * 0.097;
+    for (let [u, v] of [
+      [0, 0],
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ]) {
+      let w = (u - 0.5) * r * (0.48 + v * 0.49),
+        length = v * r;
+      verts.push(
+        Math.sin(a) * length + Math.cos(a) * w,
+        y + v * h * (kind ? 0.36 : 0.67) + w * 0.62,
+        Math.cos(a) * length - Math.sin(a) * w,
+      );
+      uv.push(u, v);
+    }
+    index.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
+  }
+  let g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(verts, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+function stamp(scene, geo, mat, rows, shadows = true) {
+  if (!rows.length) return;
+  let inst = new T.InstancedMesh(geo, mat, rows.length),
+    o = new T.Object3D();
+  rows.forEach(([p, x, y, z, a, tint], i) => {
+    o.position.copy(p);
+    o.scale.set(x, y, z);
+    o.rotation.y = a;
+    o.updateMatrix();
+    inst.setMatrixAt(i, o.matrix);
+    if (tint) inst.setColorAt(i, tint);
+  });
+  inst.computeBoundingSphere();
+  (scene.userData.clusters ??= []).push(inst);
+  inst.castShadow = shadows;
+  inst.receiveShadow = true;
+  scene.add(inst);
+  return inst;
+}
+function scanned(name) {
+  let a = art[name]?.children.find((o) => o.isMesh);
+  if (!a) return null;
+  let geo = a.geometry.clone().applyMatrix4(a.matrixWorld);
+  geo.center();
+  geo.computeBoundingBox();
+  let size = geo.boundingBox.getSize(new T.Vector3());
+  geo.scale(1 / size.x, 1 / size.y, 1 / size.z);
+  let map = art[name]?.isTexture ? art[name] : art[name + "Map"];
+  if (map) map.flipY = false;
+  return [
+    geo,
+    new T.MeshStandardMaterial({
+      color: 0xffffff,
+      map: map || null,
+      roughness: 0.99,
+      side: T.DoubleSide,
+    }),
+  ];
+}
+export function terrain(scene, t, q, settings) {
+  let alpine = t.id === 2 || t.id === 6,
+    desert = t.id === 1;
+  if (alpine || desert || t.id === 3)
+    horizon(scene, t, settings.Terrain ? q : 0);
+  if (!alpine && !desert) return;
+  const density = settings.Vegetation ? (q < 1 ? 1 : 2 + q) : 0;
+  let trunk = new T.CylinderGeometry(0.006, 0.021, 1, 6).translate(0, 0.46, 0),
+    wood = new T.MeshLambertMaterial({
+      color: 0x997e60,
+      map: art.bark || null,
+    });
+  let crowns = [0, 1].map(
+    (i) =>
+      new T.MeshLambertMaterial({
+        map: branchMap(i),
+        color: 0x87a883,
+        alphaTest: 0.34,
+        side: T.DoubleSide,
+      }),
+  );
+  let wind = { value: 0 };
+  for (let m of crowns)
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.wind = wind;
+      shader.vertexShader =
+        "uniform float wind;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\n transformed.x+=.005*position.y*sin(wind+instanceMatrix[3].x*.15+position.y*4.);",
+        );
+    };
+  scene.userData.wind = wind;
+  const distant = distantCrown(crowns[0].map);
+  let boulder = scanned("rock_07"),
+    fern = scanned("fern_02"),
+    leaves = [branches(0, q >= 2), branches(1, q >= 3)];
+  let centers = Array.from({ length: Math.ceil(t.len / 6) }, (_, i) =>
+    t.world(i * 6),
+  );
+  let safe = (p, d) =>
+    !centers.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < (10 + d) ** 2);
+  for (let chunk = 0; chunk < t.len; chunk += 140) {
+    let trees = [[], []],
+      logs = [],
+      rocks = [],
+      plants = [];
+    for (let n = chunk; n < Math.min(t.len, chunk + 140); n += 3.6)
+      for (let s of [-1, 1]) {
+        let rand = (i) => random(n * s + i * 31.879),
+          x = 11.5 + rand(2) * 4;
+        if (t.id === 2 && n > 295 && n < 419) continue;
+        if (rand(1) > 0.53 && boulder) {
+          let p = t.world(n, s * (x + 2), -0.72),
+            size = 1 + rand(3) * 6;
+          if (safe(p, size * 0.47))
+            rocks.push([
+              p,
+              size,
+              size * (desert ? 3.3 : 1.31),
+              size,
+              rand(5) * 6,
+            ]);
+        }
+        if (!alpine) continue;
+        if (q > 0 && fern && density && rand(14) > 0.35)
+          plants.push([t.world(n, s * 10.9, 0.021), 1.6, 0.95, 1.6, n]);
+        for (let j = 0; j < density; j++) {
+          let offset = x + j * 5.3,
+            p = t.world(
+              n + rand(j) * 4,
+              s * offset,
+              -0.79 - (offset - 11) * 0.26,
+            ),
+            h = 4 + rand(j + 8) * 11;
+          if (!safe(p, 1.8) || rand(j + 15) < 0.23) continue;
+          let row = [p, h, h, h, rand(j + 9) * 6];
+          logs.push(row);
+          trees[j % 2].push([
+            ...row,
+            new T.Color().setHSL(
+              0.235 + rand(j) * 0.074,
+              0.3 + rand(j + 35) * 0.23,
+              0.39 + rand(j + 51) * 0.33,
+            ),
+          ]);
+        }
+      }
+    if (boulder) stamp(scene, ...boulder, rocks);
+    if (fern) stamp(scene, ...fern, plants, false);
+    stamp(scene, trunk, wood, logs);
+    trees.forEach((rows, i) => {
+      if (!rows.length) return;
+      const near = stamp(scene, leaves[i], crowns[i], rows, q >= 2);
+      const far = stamp(scene, ...distant, rows, false);
+      far.visible = false;
+      near.userData.lod = 1;
+      far.userData.lod = 2;
+      far.boundingSphere.copy(near.boundingSphere);
+      near.receiveShadow = false;
+    });
+  }
+}
+export function facilities(
+  scene,
+  t,
+  add,
+  cube,
+  steel,
+  white,
+  dark,
+  sign,
+  windows,
+) {
+  let mat = metal(0xba5038),
+    glass = metal(0x2c5362);
+  for (let s = 0; s < t.len; s += 12) {
+    let a = t.at(s).a,
+      pos = (x, y) => t.world(s, x, y);
+    if (t.id === 5 && s <= 240) {
+      add(cube, steel, pos(-18, -0.14), 17, 0.2, 12.2, a);
+      add(cube, white, pos(-25, 3), 10, 7, 12.3, a);
+      add(cube, glass, pos(-19.92, 4.5), 0.15, 2.4, 11.8, a);
+      add(cube, dark, pos(-19.9, 1.43), 0.21, 3, 10.8, a);
+      for (let j = 0; j < 9; j++)
+        add(
+          cube,
+          j % 3 ? mat : white,
+          pos(15 + j * 1.2, 0.4 + j * 0.57),
+          1.33,
+          1,
+          12,
+          a,
+        );
+      add(cube, steel, pos(25, 4.4), 0.48, 9, 0.51, a);
+      add(cube, white, pos(20, 9), 13, 0.47, 12.4, a, 0, 0.08);
+    }
+    if (t.id === 3 && s % 36 === 0) {
+      let h = 23 + random(s) * 81;
+      add(cube, windows[(s / 36) % 3], pos(50, h / 2 - 7), 23, h, 22, a);
+      for (let j = 0; j < h / 4; j++)
+        add(cube, white, pos(38, 4 * j - 4), 2.6, 0.32, 23, a);
+    }
+    if (t.id === 6 && s > 230 && s < 415 && s % 24 === 0) {
+      add(cube, white, pos(-21, 1), 8, 7, 10, a);
+      add(cube, mat, pos(-21, 5), 8.9, 1.2, 11, a);
+      add(cube, glass, pos(-16.93, 2), 0.19, 2, 6, a);
+    }
+    if (t.id === 2 && s > 305 && s < 407) {
+      add(cube, steel, pos(0, 9), 24, 1, 14, a);
+      for (let side of [-1, 1])
+        add(cube, dark, pos(11 * side, 4), 1.4, 10, 14, a);
+    }
+  }
+}

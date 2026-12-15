@@ -1,0 +1,7 @@
+memory 3 [ { geometries: 178, textures: 24, calls: 141 }, 41320706 ]
+memory 2 [ { geometries: 130, textures: 22, calls: 111 }, 41629884 ]
+memory 2 [ { geometries: 130, textures: 22, calls: 111 }, 43509813 ]
+memory 2 [ { geometries: 130, textures: 22, calls: 111 }, 43583624 ]
+memory 2 [ { geometries: 130, textures: 22, calls: 111 }, 59886865 ]
+memory 2 [ { geometries: 130, textures: 22, calls: 111 }, 58206189 ]
+errors []

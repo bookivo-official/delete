@@ -1014,3 +1014,167 @@ main,
     font-size: 37px;
   }
 }
+#intro {
+  animation: none;
+  gap: 16px;
+  font: 600 15px Inter;
+  background: radial-gradient(ellipse at top, #1a3351, #060912 65%);
+}
+#intro strong {
+  font-size: clamp(26px, 6vw, 85px);
+}
+#intro progress {
+  width: min(430px, 80vw);
+}
+#intro p {
+  font-size: 12px;
+  max-width: 80vw;
+  text-align: center;
+}
+.season {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  letter-spacing: 3px;
+  color: white;
+  margin: 0 0 16px 4px;
+}
+.season:before {
+  content: "";
+  width: 39px;
+  height: 9px;
+  transform: skew(-22deg);
+  background: repeating-linear-gradient(
+    90deg,
+    #00ddff 0 9px,
+    transparent 9px 13px
+  );
+}
+header,
+footer {
+  background: linear-gradient(105deg, #050b12df, #101c29ac);
+}
+.race {
+  clip-path: polygon(0 0, 100% 0, 100% 78%, 95% 100%, 0 100%);
+  background: linear-gradient(110deg, #4ffaff, #00bafb);
+}
+.panel {
+  border-top: 2px solid #38dbff;
+  background: linear-gradient(152deg, #102133f7, #040812fa);
+}
+.garage {
+  padding: 17px 20px;
+}
+.garage > label {
+  margin-bottom: 12px;
+}
+.garage label {
+  padding: 6px 0;
+}
+.garage h2 {
+  font-size: clamp(21px, 2vw, 33px);
+  margin: 10px auto;
+}
+.garage .primary {
+  margin-top: 8px;
+}
+.garage .trial {
+  width: 100%;
+  color: var(--cyan);
+}
+.garage article b {
+  animation: show 0.3s ease;
+}
+main[data-page="Photo"] {
+  background: none;
+}
+.lens {
+  position: absolute;
+  width: 288px;
+  bottom: 4%;
+  right: 3%;
+  padding: 18px;
+  text-transform: uppercase;
+}
+.reveal,
+.minimal .lens {
+  display: none;
+}
+.minimal .reveal {
+  display: flex;
+  position: absolute;
+  bottom: 3%;
+  right: 3%;
+  opacity: 0.35;
+}
+#speed {
+  padding: 8px 15px;
+  background: linear-gradient(90deg, transparent, #03081778);
+  border-right: 3px solid #00e5ff;
+}
+@media (max-aspect-ratio: 1.08) {
+  .season {
+    justify-content: center;
+    font-size: 9px;
+    margin: 0 0 6px;
+  }
+  .garage {
+    max-height: 49%;
+  }
+  .home {
+    top: max(106px, 15%);
+  }
+}
+@media (max-height: 510px) {
+  .season {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 1.08) and (min-height: 620px) {
+  .garage {
+    display: flex;
+    flex-direction: column;
+    max-height: 52%;
+    padding: 10px 17px;
+  }
+  .garage > * {
+    flex-shrink: 0;
+  }
+  .garage article {
+    overflow: auto;
+    flex: 1 1 auto;
+    min-height: 76px;
+  }
+  .garage > label,
+  .garage .tabs {
+    margin-bottom: 4px;
+  }
+  .garage .trial,
+  .garage .primary {
+    height: 38px;
+    min-height: 38px;
+    margin: 3px 0;
+  }
+  .garage .row {
+    padding: 4px 0;
+  }
+}
+main[data-page="Replay"] {
+  background: none;
+}
+.playback {
+  position: absolute;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  background: #081321df;
+  padding: 8px 14px;
+  gap: 10px;
+  white-space: nowrap;
+}
+.playback button {
+  font-size: 12px;
+  padding: 8px;
+}

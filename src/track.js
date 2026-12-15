@@ -1,10 +1,12 @@
 import * as T from "three";
 export const names = [
-  "Neon City",
-  "Desert Fury",
-  "Alpine Rush",
-  "Coastal Escape",
+  "Midnight Neon City",
+  "Desert Canyon",
+  "Alpine Highway",
+  "Vice Coast City",
   "Midnight Industrial",
+  "Formula International",
+  "Himalayan Expedition",
 ];
 const shapes = [
   [
@@ -70,6 +72,37 @@ const shapes = [
     [155, -60],
     [55, -100],
   ],
+  [
+    [0, 0],
+    [0, 450],
+    [82, 535],
+    [181, 454],
+    [123, 242],
+    [189, 182],
+    [302, 250],
+    [397, 197],
+    [352, 34],
+    [477, -101],
+    [416, -205],
+    [214, -184],
+    [87, -279],
+    [0, -208],
+  ],
+  [
+    [0, 0],
+    [-33, 197],
+    [32, 280],
+    [162, 230],
+    [173, 403],
+    [267, 500],
+    [490, 335],
+    [435, 155],
+    [328, 90],
+    [511, -90],
+    [408, -197],
+    [175, -103],
+    [69, -139],
+  ],
 ];
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   mix = (a, b, t) => a + (b - a) * t;
@@ -80,7 +113,8 @@ export function track(id) {
         ([x, z], i) =>
           new T.Vector3(
             x,
-            [0, 7, 27, 12, 0][id] * Math.sin((i * 4 * Math.PI) / shape.length),
+            [0, 7, 27, 12, 0, 2, 43][id] *
+              Math.sin((i * 4 * Math.PI) / shape.length),
             z,
           ),
       ),
@@ -116,11 +150,14 @@ export function track(id) {
     let da = at(s + l).a - at(s).a;
     return Math.atan2(Math.sin(da), Math.cos(da)) / l;
   }
+  function bank(s) {
+    return clamp(curveAt(s - 8, 16) * 2.1, -0.068, 0.068);
+  }
   function world(s, x = 0, h = 0) {
     let p = at(s);
     return new T.Vector3(
       p.x - x * Math.cos(p.a),
-      p.y + h,
+      p.y + h + (Math.abs(x) < 11 ? x * bank(s) : 0),
       p.z + x * Math.sin(p.a),
     );
   }
@@ -144,12 +181,13 @@ export function track(id) {
     at,
     world,
     curveAt,
+    bank,
     map,
     path: Array.from({ length: 160 }, (_, i) =>
       map((i * len) / 160).join(","),
     ).join(" "),
     targets: [1, 1.19, 1.48].map((k) =>
-      Math.round((len / [51, 57, 43, 52, 45][id]) * k),
+      Math.round((len / [51, 57, 43, 52, 45, 57, 35][id]) * k),
     ),
   };
 }

@@ -1,3 +1,6 @@
+import { art } from "./assets.js";
+import { terrain, facilities } from "./nature.js";
+import { climate } from "./climate.js";
 import * as T from "three";
 import { mesh, box, surface, batch, basic, metal, pool } from "./car.js";
 function texture(w, h, draw) {
@@ -41,7 +44,7 @@ export function light(scene, day = false, warm = false) {
     });
   sharedEnv = env;
   env.mapping = T.EquirectangularReflectionMapping;
-  scene.environment = env;
+  scene.environment = art.studio || env;
   scene.environmentIntensity = 1.25;
   scene.add(new T.HemisphereLight(0xc9e2ff, 0xaabada, day ? 1.52 : 0.68));
   let sun = new T.DirectionalLight(
@@ -76,8 +79,11 @@ function asphalt() {
 export function studio() {
   let scene = new T.Scene();
   scene.background = new T.Color(0x091425);
-  scene.fog = new T.FogExp2(0x133356, 0.035);
+  scene.fog = new T.FogExp2(0x0c2040, 0.013);
   light(scene);
+  scene.environmentIntensity = 0.67;
+  scene.children[0].intensity = 0.74;
+  scene.children[1].intensity = 1.68;
   let floor = asphalt();
   floor.repeat.set(19, 19);
   let mat = new T.MeshStandardMaterial({
@@ -159,17 +165,18 @@ const skies = [
   ["#0865ce", "#50bdff", "#fffad9", "#38aac2"],
   ["#09091c", "#212b59", "#ff893f", "#333342"],
 ];
-export function environment(t, q) {
+export function environment(t, settings, options) {
+  let q = settings.Quality;
   let scene = new T.Scene(),
     id = t.id,
-    day = id > 0 && id < 4,
-    sky = skies[id],
+    day = id > 0 && id !== 4,
+    sky = skies[id] || skies[2],
     night = !day;
   light(scene, day, id === 1);
   scene.fog = new T.Fog(sky[3], day ? 85 : 60, day ? 440 : 320);
   let dome = mesh(
     scene,
-    new T.SphereGeometry(1600, 48, 48),
+    new T.SphereGeometry(2730, 48, 48),
     new T.MeshBasicMaterial({
       side: T.BackSide,
       fog: false,
@@ -216,14 +223,30 @@ export function environment(t, q) {
       }),
     }),
   );
-  let road = asphalt();
-  road.repeat.set(3, t.len / 7);
+  let road =
+    (id === 6 ? art.gravel_roadDiffuse : art.asphalt_02Diffuse)?.clone() ||
+    asphalt();
+  road.userData.shared = false;
+  let normal = art.asphalt_02nor_gl?.clone();
+  if (normal) {
+    normal.userData.shared = false;
+    normal.repeat.set(4, t.len / 5);
+  }
+  road.repeat.set(4, t.len / 5);
   road.anisotropy = 4;
   let white = basic(0xf2f4fc),
-    cyan = basic([0x00dcff, 0xff5622, 0xec3344, 0xffbd00, 0xff6412][id]),
+    cyan = basic(
+      [0x00dcff, 0xff5622, 0xec3344, 0xffbd00, 0xff6412, 0xe82037, 0xe1ab65][
+        id
+      ],
+    ),
     dark = metal(0x1d2635),
     steel = metal(0x69757f),
-    ground = basic([0x081629, 0xd58651, 0x3b674b, 0x129dbd, 0x161722][id]);
+    ground = basic(
+      [0x081629, 0xd58651, 0x3b674b, 0x129dbd, 0x161722, 0x568635, 0x465331][
+        id
+      ],
+    );
   if (id === 3) {
     ground.map = texture(512, 512, (c) => {
       c.fillStyle = "#c9f6ff";
@@ -240,8 +263,17 @@ export function environment(t, q) {
     });
     ground.map.repeat.set(39, 39);
   }
-  box(scene, ground, 200, [-6, -12, -38, -17, -3][id], 200, 2500, 1, 2500);
-  let n = Math.ceil(t.len / 3),
+  box(
+    scene,
+    ground,
+    200,
+    [-6, -12, -38, -17, -3, -5, -54][id],
+    200,
+    2500,
+    1,
+    2500,
+  );
+  let n = Math.ceil(t.len / 1.6),
     group = new T.Group();
   scene.add(group);
   function strip(a, b, h, j, m) {
@@ -254,30 +286,48 @@ export function environment(t, q) {
       uv = [];
     for (let i = 0; i <= n; i++) uv.push(0, i / n, 1, i / n);
     o.geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    o.receiveShadow = true;
   }
-  strip(
-    -9.88,
-    9.88,
-    0,
-    0,
-    new T.MeshStandardMaterial({
-      map: road,
-      color: night ? 0x5c6079 : 0x999da7,
-      metalness: night ? 0.38 : 0.05,
-      roughness: night ? 0.38 : 0.88,
-    }),
-  );
+  let rural = [1, 2, 6].includes(id),
+    wild = id === 6;
+  let roadMat = new T.MeshStandardMaterial({
+    map: road,
+    normalMap: normal || null,
+    normalScale: new T.Vector2(0.42, 0.42),
+    color: night ? 0x7e869a : 0xc5c6c9,
+  });
+  // Separate shoulder and running surface to avoid coplanar flicker on banks.
+  const edge = wild ? 6.8 : 7.82;
+  strip(-edge, edge, 0, 0, roadMat);
+  const green = art.sparse_grassDiffuse?.clone();
+  if (green) {
+    green.userData.shared = false;
+    green.repeat.set(3, t.len / 9);
+  }
+  let grass = new T.MeshStandardMaterial({
+    map: green || null,
+    color: id === 1 ? 0xe6ac75 : 0x91a567,
+  });
+  if (rural && !wild)
+    for (let s of [-1, 1])
+      strip(0.08 * s, 0.205 * s, 0.018, 0.018, basic(0xffb327));
   for (let side of [-1, 1]) {
     let a = side;
-    strip(7.42 * a, 7.58 * a, 0.023, 0.023, white);
-    strip(9.9 * a, 9.9 * a, -0.3, 0.87, steel);
-    strip(9.86 * a, 9.86 * a, 0.64, 0.74, cyan);
-    strip(9.7 * a, 9.7 * a, 0.08, 0.18, dark);
-    strip(9.9 * a, 10.38 * a, 0.87, 0.87, dark);
-    strip(7.72 * a, 9.79 * a, 0.014, 0.014, ground);
-    if (id !== 3 || side === 1) strip(9.95 * a, 29 * a, -0.3, -6, ground);
+    if (!wild) strip(7.42 * a, 7.58 * a, 0.022, 0.022, white);
+    if (rural) {
+      strip(9.84 * a, 9.84 * a, 0.44, 0.75, steel);
+      strip(9.78 * a, 10 * a, 0.75, 0.75, steel);
+    } else {
+      strip(9.9 * a, 9.9 * a, -0.3, 0.87, steel);
+      strip(9.86 * a, 9.86 * a, 0.64, 0.74, cyan);
+      strip(9.7 * a, 9.7 * a, 0.08, 0.18, dark);
+      strip(9.9 * a, 10.38 * a, 0.87, 0.87, dark);
+    }
+    strip(edge * a, 10 * a, 0, 0, rural ? grass : ground);
+    if (id !== 3 || side === 1)
+      strip(9.96 * a, 33 * a, -0.18, -6, day ? grass : ground);
   }
-  // Raised bridge pylons and suspension cables over the coast road.
+  terrain(scene, t, q, settings);
   if (id === 3) {
     for (let side of [-1, 1])
       for (let i = 0; i < 3; i++) {
@@ -324,12 +374,17 @@ export function environment(t, q) {
       (v) => (pos.x - v.x) ** 2 + (pos.z - v.z) ** 2 < (radius + 10) ** 2,
     );
   }
+  const palmTrunk = new T.CylinderGeometry(0.16, 0.31, 1, 9);
   let cube = new T.BoxGeometry(),
-    cone = new T.ConeGeometry(1, 1, 7),
+    frond = palmFrond(),
     rock = new T.DodecahedronGeometry(),
     pine = metal(0x12563e),
     trunk = metal(0x604636),
-    stone = metal([0x334059, 0xb05535, 0x778293, 0xab7556, 0x444454][id]),
+    stone = metal(
+      [0x334059, 0xb05535, 0x778293, 0xab7556, 0x444454, 0xababab, 0x777264][
+        id
+      ],
+    ),
     snow = basic(0xdae9f8),
     pink = basic(0xff286c);
   let freight = [0x3c5267, 0x944127, 0x1e5159].map(
@@ -396,28 +451,32 @@ export function environment(t, q) {
       c.fillText("X  ///", 370, 70);
     }),
   });
+  let lamps = basic(0xecefff);
+  facilities(scene, t, add, cube, steel, white, dark, sign, windows);
   for (let i = 0; i < t.len / 5; i++) {
     let s = i * 5,
       { a, slope } = t.at(s);
-    if (i % 2 === 0)
+    if (!rural && i % 2 === 0)
       for (let off of [-2.5, 2.5])
         add(cube, white, t.world(s, off, 0.016), 0.12, 0.015, 3.8, a, -slope);
     for (let side of [-1, 1]) {
       let pos = (x, h) => t.world(s, x * side, h);
-      add(
-        cube,
-        i % 2 ? cyan : white,
-        pos(8, 0.04),
-        0.65,
-        0.06,
-        5.04,
-        a,
-        -slope,
-      );
-      if (i % 5 === 0) {
+      if (rural) add(cube, steel, pos(9.96, 0.36), 0.12, 1.1, 0.16, a);
+      else
+        add(
+          cube,
+          i % 2 ? cyan : white,
+          pos(8, 0.04),
+          0.65,
+          0.06,
+          5.04,
+          a,
+          -slope,
+        );
+      if (!rural && i % 5 === 0) {
         add(cube, dark, pos(10.34, 3.4), 0.19, 7, 0.19, a);
         add(cube, steel, pos(9.1, 6.8), 2.75, 0.15, 0.23, a);
-        add(cube, white, pos(8, 6.69), 1.14, 0.09, 0.33, a);
+        add(cube, lamps, pos(8, 6.69), 1.14, 0.09, 0.33, a);
         if (night)
           add(cube, i % 10 ? cyan : pink, pos(10.18, 3.6), 0.107, 5.4, 0.16, a);
       }
@@ -486,7 +545,7 @@ export function environment(t, q) {
           add(cube, pink, pos(25, 34.6), 2.15, 0.48, 2.15, a);
         }
       } else {
-        if ((id !== 3 || side === 1) && clear(pos(45, 0), 24))
+        if (id === 3 && side === 1 && clear(pos(45, 0), 24))
           add(rock, stone, pos(45, h * 0.1 - 8), 22, h * 0.48, 23, a);
         if (id === 1) {
           let x = 13 + rand * 4;
@@ -504,43 +563,12 @@ export function environment(t, q) {
               a,
             );
         }
-        if (id === 2) {
-          for (let j = 0; j < 4; j++) {
-            let x = 14 + j * 4 + rand * 2;
-            add(cube, trunk, pos(x, -2), 0.6, 15, 0.6);
-            for (let k = 0; k < 3; k++)
-              add(
-                cone,
-                pine,
-                pos(x, 2 + k * 2 + rand * 3),
-                3.5 - k * 0.62,
-                7,
-                3.5 - k * 0.62,
-                a,
-              );
-          }
-        }
         if (id === 3 && i % 4 === 0 && side === 1) {
-          add(cube, trunk, pos(12, 2), 0.42, 13, 0.48);
+          add(palmTrunk, trunk, pos(12, 2), 1, 13, 1);
           for (let j = 0; j < 9; j++) {
-            let tip = pos(12, 8.35);
-            tip.x += Math.sin(j * 0.71) * 1.9;
-            tip.z += Math.cos(j * 0.71) * 1.9;
-            add(cone, pine, tip, 0.69, 5, 0.36, j * 0.71, 1.78);
+            let tip = pos(12, 8.45);
+            add(frond, pine, tip, 1, 1, 1, j * 2.4 + i, 0.18 - (j % 3) * 0.21);
           }
-        }
-        if (i % 8 === 0 && (id !== 3 || side === 1) && clear(pos(180, 0), 68)) {
-          add(cone, stone, pos(180, 5), 64, h + 60, 66, a);
-          if (id === 2)
-            add(
-              cone,
-              snow,
-              pos(180, 5 + (h + 60) * 0.4),
-              13,
-              (h + 60) * 0.2,
-              13,
-              a,
-            );
         }
       }
     }
@@ -566,6 +594,7 @@ export function environment(t, q) {
   for (let [m, objects] of instances)
     for (let [geo, list] of objects) {
       let o = new T.InstancedMesh(geo, m, list.length);
+      o.castShadow = q >= 3;
       list.forEach((matrix, i) => o.setMatrixAt(i, matrix));
       scene.add(o);
     }
@@ -578,5 +607,44 @@ export function environment(t, q) {
     list.forEach((m, i) => inst.setMatrixAt(i, m));
     scene.add(inst);
   }
-  return { scene, dome };
+  return {
+    scene,
+    dome,
+    update: climate(scene, dome, t, settings, options, roadMat, lamps, windows),
+  };
+}
+
+// Paired leaflets follow the arch of a central stem.
+function palmFrond() {
+  const pos = [];
+  for (let i = 0; i < 22; i++) {
+    let u = i / 22,
+      z = u * 4.9,
+      y = 4.8 * u - 6.4 * u * u,
+      w = 0.08 + 0.64 * Math.sin(Math.PI * u) ** 0.66;
+    for (let s of [-1, 1]) {
+      const a = [0, y, z],
+        b = [s * w, y - 0.32, z + 0.56],
+        c = [s * w * 0.96, y - 0.34, z + 0.66],
+        d = [0, 4.8 * (u + 1 / 22) - 6.4 * (u + 1 / 22) ** 2, z + 0.23];
+      pos.push(
+        ...a,
+        ...b,
+        ...c,
+        ...a,
+        ...c,
+        ...d,
+        ...c,
+        ...b,
+        ...a,
+        ...d,
+        ...c,
+        ...a,
+      );
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
