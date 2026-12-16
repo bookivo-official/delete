@@ -1140,9 +1140,13 @@ export function car(id, style = {}, cheap = false, low = false) {
     ctx.fillRect(0, 0, 256, 64);
     ctx.font = "italic 900 38px sans-serif";
     ctx.fillStyle = "white";
-    ctx.fillText("VELOCITY", 12, 46);
-    ctx.fillStyle = "#00dfff";
-    ctx.fillText("X", 216, 46);
+    ctx.fillText(style.elite ? "ELITE" : "VELOCITY", style.elite ? 32 : 12, 46);
+    ctx.fillStyle = style.elite ? "#ffd25b" : "#00dfff";
+    ctx.fillText(
+      style.elite ? "0" + style.number : "X",
+      style.elite ? 171 : 216,
+      46,
+    );
     ctx.strokeStyle = "#94a2ae";
     ctx.lineWidth = 4;
     ctx.strokeRect(2, 2, 252, 60);

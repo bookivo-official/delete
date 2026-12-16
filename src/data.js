@@ -204,7 +204,7 @@ export function reward(p, r) {
   if (win) p.wins++;
   if (r.invalid) r.medal = 3;
   let bonus = [
-    (9 - r.pos) * 85 + r.diff * 115,
+    (Math.max(8, r.all.length) + 1 - r.pos) * 85 + r.diff * 115,
     Math.max(0, 3 - r.medal) * 170,
     Math.min(900, Math.floor(r.score / 12)),
   ][r.mode];

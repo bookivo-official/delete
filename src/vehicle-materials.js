@@ -94,11 +94,41 @@ export function surfaceFinish(m, n) {
   } else if (/alloy|^wheelrim|rim_|mirror_silver|exhaust.*ti/.test(n)) {
     m.metalness = Math.max(m.metalness, 0.68);
     m.roughness = /matte|powder/.test(n) ? 0.455 : 0.32;
+    if (n.includes("smoked_titanium")) {
+      m.color.setHex(0x343d4b);
+      m.metalness = 0.86;
+      m.roughness = 0.29;
+    }
     m.envMapIntensity = /mirror/.test(n) ? 1.18 : 0.88;
   } else if (/carbon|trim|shutline|graphite|wheelwell|intake|vent_/.test(n)) {
     m.metalness = Math.min(m.metalness, 0.22);
     m.roughness = /intake|vent_|wheelwell/.test(n) ? 0.76 : 0.48;
     m.envMapIntensity = 0.54;
+    if (n.includes("carbon")) {
+      // Alternate the tow direction and fade out subpixel fibres before they shimmer.
+      m.customProgramCacheKey = () => "vx-twill";
+      m.onBeforeCompile = (shader) => {
+        shader.vertexShader =
+          "varying vec2 tow;\n" +
+          shader.vertexShader.replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+        tow=vec2(position.z+position.x,position.z-position.x+position.y*1.4)*66.;`,
+          );
+        shader.fragmentShader =
+          "varying vec2 tow;\n" +
+          shader.fragmentShader.replace(
+            "#include <roughnessmap_fragment>",
+            `#include <roughnessmap_fragment>
+        vec2 pixel=fwidth(tow);
+        float fade=1.-smoothstep(.32,1.3,max(pixel.x,pixel.y));
+        float warp=mod(floor(tow.x)+floor(tow.y),4.)<2.?tow.x:tow.y;
+        float fibre=cos(6.283185*warp)*fade;
+        roughnessFactor+=.095*fibre;
+        diffuseColor.rgb*=1.+.24*fibre;`,
+          );
+      };
+    }
   } else if (/lens/.test(n)) {
     m.roughness = 0.21;
     m.envMapIntensity = 1.03;

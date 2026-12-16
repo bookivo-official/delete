@@ -1,3 +1,4 @@
+import { MAX_RIVALS } from "./race.js";
 import { source } from "./assets.js";
 let ui,
   ambient,
@@ -66,7 +67,7 @@ export function init(s) {
     "acc_5500.ogg",
     "engine_start_01.mp3",
   ].forEach(sample);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < MAX_RIVALS; i++) {
     let pan = ctx.createStereoPanner(),
       o = ctx.createOscillator(),
       g = volume(pan);
@@ -196,7 +197,7 @@ export function update(s, r, view) {
   });
   voices.forEach(({ g, pan, o }, i) => {
     const a = r?.all[i + 1];
-    if (!a) {
+    if (!a || a.finish) {
       set(g, 0);
       return;
     }

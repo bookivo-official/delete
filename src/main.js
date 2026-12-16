@@ -24,7 +24,7 @@ import {
   resetOrbit,
 } from "./render.js";
 import { track, clamp } from "./track.js";
-import { Race } from "./race.js";
+import { Race, MAX_RIVALS } from "./race.js";
 import * as audio from "./audio.js";
 let binding;
 let p = load(),
@@ -37,7 +37,7 @@ let p = load(),
     Category: 0,
     Difficulty: 1,
     Laps: 1,
-    Rivals: 6,
+    Rivals: MAX_RIVALS - 1,
   },
   id = p.car,
   r,

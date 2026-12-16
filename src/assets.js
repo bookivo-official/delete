@@ -17,7 +17,7 @@ export const source = (name) =>
       : /^vx_car_(17|18|19)\.glb$/.test(name)
         ? "?v=atelier3"
         : /^vx_car_(0[0-9]|10)\.glb$|^vx_wheel_.*_detail\.glb$/.test(name)
-          ? "?v=forged4"
+          ? "?v=elite5"
           : name === "vx_forest_detail.glb"
             ? "?v=close-forest1"
             : name.startsWith("vx_")

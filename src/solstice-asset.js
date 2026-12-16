@@ -5,7 +5,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 function name(m) {
   return (m?.name || "").toLowerCase();
 }
-function transfer(root, asset, materialFor, hideWing = false) {
+function transfer(root, asset, materialFor, hideWing = false, cabin = true) {
   const parts = [],
     batches = new Map();
   const put = (geom, mat, label) => {
@@ -25,6 +25,7 @@ function transfer(root, asset, materialFor, hideWing = false) {
       )
     )
       return;
+    if (!cabin && name(node.material).startsWith("cabin_")) return;
     const orig = node.geometry;
     const mat = Array.isArray(node.material)
       ? node.material.map(materialFor)
@@ -129,6 +130,12 @@ export function mountBlenderSolstice(
       return palette.tail;
     if (!copies.has(m)) {
       const next = surfaceFinish(m?.clone?.() ?? palette.dark.clone(), n);
+      if (detail && n.startsWith("glass_window_")) {
+        next.transparent = true;
+        next.opacity = 0.62;
+        next.depthWrite = false;
+        next.forceSinglePass = true;
+      }
       if (/^orangeshade|^vx_paintshade|^paintfold/.test(n)) {
         next.color.copy(palette.paint.color).multiplyScalar(0.78);
         next.metalness = palette.paint.metalness;
@@ -146,6 +153,7 @@ export function mountBlenderSolstice(
     asset,
     map,
     style.wing === 2 || style.wing === 0,
+    detail,
   );
   if (!parts.length) return false;
   body.add(model);

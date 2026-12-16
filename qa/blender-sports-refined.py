@@ -326,6 +326,37 @@ def body_model(slot):
     for a,b in zip(rowsA,rowsB)] for t in span(0,1,8)]
  screen=bowed(front,top,.042 if k!='coach' else .021)
  panel('Raked_Flush_Windscreen',screen,hoodglass,True,True)
+ # Fit the upholstery between the canopy rails on each wheelbase.
+ leather=mat('Cabin_Alcantara',0x252933,.025,.73)
+ stitch=mat('Cabin_Oxblood',0xc13222,.04,.55)
+ shelf=[]
+ for t in span(0,1,21):
+  z=lerp(tail*L+.07,nose*L-.07,t)
+  w=W*(lerp(wb1,wb0,t)-.04)
+  shelf.append([(x,bonnet(x,z)+.018,z) for x in span(-w,w,13)])
+ panel('Stitched dash and rear shelf',shelf,leather,True)
+ seatZ=lerp(peak,bend,.47)*L
+ for seatSide in (-1,1):
+  sx=.31*W*seatSide
+  rows=[]
+  for h,w,depth in [(.58,.185,.11),(.70,.20,.067),(.78,.213,.022),(.815,.187,.018),(.84,.122,0),(.90,.113,-.023),(.92,.084,-.027)]:
+   rows.append([(sx+w*u,h*H,seatZ+depth+.081*u*u) for u in span(-1,1,11)])
+  panel('Bucket seat with shoulder wings',rows,leather,True)
+  for j in (1,9):
+   flatcurve('Contrast welt',[row[j] for row in rows],.006,stitch)
+  for j in (3,7):
+   flatcurve('Harness strap',[(x,y,z+.012) for x,y,z in [row[j] for row in rows[:5]]],.019,stitch)
+  flatcurve('Headrest crest',[(sx+u,.881*H-.018*(u==0),seatZ) for u in (-.033,0,.033)],.006,bright)
+ cx=.31*W; cy=.742*H; cz=lerp(peak,nose,.28)*L
+ def grip(a):
+  return (cx+.157*cos(a),cy+.139*sin(a),cz+.04*sin(a))
+ flatcurve('Flat bottom wheel rim',[grip(a) for a in span(-.33*pi,1.33*pi,31)]+[grip(-.33*pi)],.017,leather)
+ flatcurve('Wheel center marker',[grip(a) for a in (1.49,1.57,1.65)],.018,stitch)
+ for a in (0,pi,1.5*pi):
+  flatcurve('Steering spoke',[(cx,cy,cz),grip(a)],.014,GR)
+ box('Airbag',(cx,cy,cz),(.115,.091,.07),leather,.024)
+ flatcurve('Mirror mount',[(0,H*.99,peak*L),(0,H*.92,peak*L)],.011,GR)
+ box('Auto dimming rear view mirror',(0,H*.92,peak*L),(.234,.063,.046),CA,.016)
  flatcurve('Lower windscreen seal',screen[0],.014,CA)
  flatcurve('Roof weatherstrip',top,.011,CA)
  for idx in (0,3):

@@ -119,7 +119,7 @@ try {
           speed: document.querySelector("#speed")?.innerText,
         };
       });
-      assert.ok(actual.cars > 1, "test a field of Blender rivals");
+      assert.equal(actual.cars,11);
       assert.equal(actual.body, actual.cars);
       assert.equal(actual.wheels, 4 * actual.cars);
       console.log("Race", q, actual);

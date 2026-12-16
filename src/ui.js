@@ -2,7 +2,7 @@ import { BLENDER_APEX_ID } from "./fleet.js";
 import { periods, forecasts } from "./climate.js";
 import { cars, modes, time, stats, paint, upgrades } from "./data.js";
 import { names, track } from "./track.js";
-import { drivers } from "./race.js";
+import { MAX_RIVALS } from "./race.js";
 export const controls = {
   KeyW: "Accelerate",
   KeyS: "Brake",
@@ -133,7 +133,10 @@ export function menu(page, p, o, id, r, tab) {
                       i +
                         1 +
                         " " +
-                        (c === r.me ? "You" : drivers[r.all.indexOf(c) - 1]),
+                        (c === r.me
+                          ? "You"
+                          : c.driver +
+                            (c.elite ? ' <b class="elite">ELITE</b>' : "")),
                       c.finish
                         ? time(c.finish)
                         : Math.round((c.s / r.t.len / r.laps) * 100) + "%",
@@ -185,8 +188,13 @@ export function menu(page, p, o, id, r, tab) {
                   o.Difficulty,
                 ) +
                 opt("Laps", ["1", "2", "3", "4", "5"], o.Laps) +
-                opt("Rivals", [1, 2, 3, 4, 5, 6, 7], o.Rivals) +
-                opt("Class", ["Mixed grid", "Same class"], o.Class)
+                opt(
+                  "Rivals",
+                  Array.from({ length: MAX_RIVALS }, (_, i) => i + 1),
+                  o.Rivals,
+                ) +
+                opt("Class", ["Mixed grid", "Same class"], o.Class) +
+                '<p class="grid-note"><b class="elite">ELITE</b> Gold markers show the fully upgraded front runners. Up to four start at the front.</p>'
               : o.Mode === 1
                 ? t.targets
                     .map((v, i) =>
@@ -419,7 +427,8 @@ export function display(r, p, view = 0) {
       xy = r.t.map(car.s);
     if (!point) {
       point = document.createElementNS(svg.namespaceURI, "circle");
-      point.setAttribute("r", 3);
+      point.setAttribute("r", car.elite ? 4 : 3);
+      if (car.elite) point.classList.add("elite-dot");
       svg.append(point);
     }
     point.setAttribute("cx", xy[0]);

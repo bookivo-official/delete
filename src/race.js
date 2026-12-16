@@ -1,6 +1,58 @@
 import { cars, stats } from "./data.js";
 import { clamp, mix } from "./track.js";
-export const drivers = ["Mika", "Jett", "Sora", "Rafa", "Kaia", "Leon", "Axel"];
+export const drivers = [
+  "Mika",
+  "Jett",
+  "Sora",
+  "Rafa",
+  "Kaia",
+  "Leon",
+  "Axel",
+  "Nico",
+  "Zara",
+  "Rei",
+];
+export const MAX_RIVALS = drivers.length;
+const eliteCars = [10, 7, 6, 12, 8, 5];
+const works = [3, 3, 3, 3, 3, 3];
+
+function startingGrid(profile, options, count, trackId) {
+  const allowed = cars
+    .map((_, id) => id)
+    .filter(
+      (id) =>
+        id !== profile.car &&
+        (!options.Class || cars[id][1] === cars[profile.car][1]),
+    );
+  if (!allowed.length) allowed.push(profile.car);
+  const ranked = options.Class
+    ? [...allowed].sort((a, b) => cars[b][2] - cars[a][2])
+    : eliteCars.filter(
+        (id) => id !== profile.car && (trackId !== 6 || id !== 12),
+      );
+  const leaders = Array.from(
+    { length: Math.min(4, count) },
+    (_, i) => ranked[i % ranked.length],
+  );
+  const rest = allowed.filter(
+    (id) =>
+      !leaders.includes(id) &&
+      (options.Class || !["Hypercar", "Formula"].includes(cars[id][1])),
+  );
+  const field = rest.length ? rest : allowed;
+  // Rotate the supporting field when a different car is selected.
+  return Array.from({ length: count }, (_, i) => {
+    const elite = i < leaders.length;
+    const id = elite ? leaders[i] : field[(profile.car + i - 4) % field.length];
+    const car = racer(
+      id,
+      elite ? works : [],
+      8 * Math.ceil((count - i) / 2),
+      i % 2 ? 2.5 : -2.5,
+    );
+    return Object.assign(car, { elite, driver: drivers[i] });
+  });
+}
 function racer(id, u, s, x) {
   let spec = stats(id, u);
   return {
@@ -34,14 +86,6 @@ export class Race {
     this.t = track;
     this.options = options;
     this.weather = options.Weather || 0;
-    const rivals = cars
-      .map((_, i) => i)
-      .filter(
-        (i) =>
-          i !== profile.car &&
-          (!options.Class || cars[i][1] === cars[profile.car][1]),
-      );
-    if (!rivals.length) rivals.push(profile.car);
     this.track = track.id;
     this.mode = mode;
     this.laps = mode ? 1 : laps;
@@ -58,13 +102,13 @@ export class Race {
         ? profile.records[track.id]?.trace
         : null;
     this.all = [this.me];
-    for (let i = 0; !mode && i < count; i++)
+    if (!mode)
       this.all.push(
-        racer(
-          rivals[(i + profile.car) % rivals.length],
-          [],
-          8 * (1 + (i >> 1)),
-          i % 2 ? 2.5 : -2.5,
+        ...startingGrid(
+          profile,
+          options,
+          clamp(count, 0, MAX_RIVALS),
+          track.id,
         ),
       );
     Object.assign(this, {
@@ -100,24 +144,39 @@ export class Race {
     let t = this.t,
       d = this.diff;
     if ((c.think -= dt) > 0) return c.cmd;
-    c.think = 0.32 - 0.062 * d + i * 0.004;
+    c.think = c.elite ? 0.092 - 0.014 * d : 0.32 - 0.062 * d + i * 0.004;
     let bend = t.curveAt(c.s + 15, 28),
       line = clamp(-bend * 170, -4, 4) + (i % 2 ? -1 : 1) * 2.34;
-    let target = (0.71 + 0.056 * d + i * 0.009) * c.spec.max;
-    for (let s = 0; s < 125; s += 15) {
+    const pace = c.elite
+      ? [0.84, 0.978, 1.025, 1.06][d] - 0.004 * (i - 1)
+      : 0.755 + 0.049 * d + 0.008 * (i % 4);
+    let target = pace * c.spec.max;
+    if (c.elite) {
+      // Set up wide, clip the apex, then unwind steering on exit.
+      const entry = t.curveAt(c.s + Math.max(20, c.v * 0.68), 24);
+      line =
+        clamp(100 * entry - 140 * bend, -2.5, 2.5) + (i % 2 ? -1 : 1) * 1.15;
+    }
+    for (let s = 0; s < 125; s += c.elite ? 10 : 15) {
       let k = Math.abs(t.curveAt(c.s + s, 16));
       target = Math.min(
         target,
-        Math.sqrt((27 + d * 4 + i * 0.5) / (0.002 + k) + s * c.spec.b * 1.5),
+        Math.sqrt(
+          (c.elite
+            ? [106, 202, 243, 275][d] * c.spec.g
+            : 46 + d * 11 + i * 0.4) /
+            (0.002 + k) +
+            s * c.spec.b * (c.elite ? 1.8 : 1.5),
+        ),
       );
     }
-    if (Math.sin(this.clock * 0.52 + i * 9) > 0.97) {
+    if (!c.elite && Math.sin(this.clock * 0.52 + i * 9) > 0.97) {
       target *= 0.84 + d * 0.04;
       line += 1.3;
     }
     for (let car of this.all) {
       let gap = car.s - c.s;
-      if (car === c || gap > 26 || gap < -20) continue;
+      if (car === c || car.finish || gap > 26 || gap < -20) continue;
       if (gap < 0 && car.v > c.v - 2 && Math.abs(car.x - line) < 2.95)
         line = car.x + (car.x < c.x ? 3.15 : -3.15);
       if (Math.abs(car.x - line) < 2.6 && gap >= 0)
@@ -129,13 +188,19 @@ export class Race {
     }
     // Reserve space on the inside during a pass.
     for (let b of this.all)
-      if (b !== c && Math.abs(b.s - c.s) < 7 && Math.abs(b.x - line) < 2.5)
+      if (
+        b !== c &&
+        !b.finish &&
+        Math.abs(b.s - c.s) < 7 &&
+        Math.abs(b.x - line) < 2.5
+      )
         line = clamp(b.x + (c.x > b.x ? 3 : -3), -7, 7);
-    if (i % 3 === 1 && Math.abs(bend) < 0.006) line = clamp(line + 1.45, -6, 6);
+    if (!c.elite && i % 3 === 1 && Math.abs(bend) < 0.006)
+      line = clamp(line + 1.45, -6, 6);
     let steer = clamp(
       (clamp(line, -6, 6) - c.x) * 0.33 -
         c.side * 0.135 -
-        (bend * c.v * c.v) / 105,
+        c.v * c.v * (c.elite ? t.curveAt(c.s + 5, 9) / 153 : bend / 105),
       -1,
       1,
     );
@@ -143,11 +208,16 @@ export class Race {
       gas: c.v < target,
       brake: c.v > target + 3,
       steer,
-      boost:
-        target - c.v > 9 &&
-        c.v > 25 &&
-        Math.abs(bend) < 0.004 &&
-        Math.sin(this.clock * 0.7 + i) > 0,
+      boost: c.elite
+        ? target - c.v > 3 &&
+          c.v > 16 &&
+          Math.abs(bend) < 0.016 &&
+          Math.abs(c.x) < 6.4 &&
+          (d > 0 || c.v > 45)
+        : target - c.v > 9 &&
+          c.v > 25 &&
+          Math.abs(bend) < 0.004 &&
+          Math.sin(this.clock * 0.7 + i) > 0,
     });
   }
   hit(c) {

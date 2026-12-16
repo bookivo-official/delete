@@ -1180,3 +1180,6 @@ main[data-page="Replay"] {
 }
 
 .garage select[data-k="Vehicle"] {max-width: 73%; width:auto;}
+.elite {color:#ffcf68;font:800 11px Inter,sans-serif;letter-spacing:.06em}
+.radar .elite-dot{fill:#ffd057;stroke:#45290b;stroke-width:.8}
+.grid-note{font-size:13px;color:#cbd5e2;line-height:1.4}

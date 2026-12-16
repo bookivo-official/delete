@@ -59,12 +59,21 @@ function release(o) {
   });
   o.removeFromParent();
 }
+let studioActive;
 export function resize(s) {
-  renderer.setPixelRatio(
-    (Math.min(devicePixelRatio, [0.52, 0.73, 1, 1.32, 1.8][s.Quality]) *
-      s.Scale) /
-      100,
+  studioActive = !world;
+  const base = Math.min(
+    devicePixelRatio,
+    [0.52, 0.73, 1, 1.32, 1.8][s.Quality],
   );
+  const ratio =
+    studioActive && s.Quality >= 2
+      ? Math.max(
+          base,
+          Math.min(1.6, Math.sqrt(2380000 / (innerWidth * innerHeight))),
+        )
+      : base;
+  renderer.setPixelRatio((ratio * s.Scale) / 100);
   renderer.setSize(innerWidth, innerHeight, false);
   cam.aspect = innerWidth / innerHeight;
   cam.updateProjectionMatrix();
@@ -106,7 +115,7 @@ canvas.onpointermove = (e) => {
   }
 };
 canvas.onlostpointercapture = () => (drag = null);
-canvas.onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.0006, 0.82, 1.36));
+canvas.onwheel = (e) => (zoom = clamp(zoom + e.deltaY * 0.0006, 0.65, 1.36));
 export const perspective = () => view;
 export function camera() {
   view = (view + 1) % 5;
@@ -140,7 +149,13 @@ export function grid(r, p) {
     let m = car(
       c.id,
       i
-        ? { paint: [1, 3, 11, 5, 9, 2, 12][i - 1], wing: i % 2 }
+        ? {
+            paint: [15, 1, 3, 11, 5, 9, 2, 12, 6, 8][i - 1],
+            wing: i % 2,
+            stripe: c.elite ? 1 : 0,
+            elite: c.elite,
+            number: i,
+          }
         : p.styles[c.id],
       !!i,
       p.settings.Quality < 2,
@@ -192,6 +207,7 @@ export function grid(r, p) {
   fx = tireSmoke(world.scene);
 }
 export function draw(dt, page, p, r, lights) {
+  if (studioActive !== !world) resize(p.settings);
   clock += dt;
   let mobile = cam.aspect < 1.08,
     garage = page === "Garage";
