@@ -6,17 +6,21 @@ from pathlib import Path
 
 folder = Path(sys.argv[sys.argv.index('--')+1]).resolve()
 art = Path.cwd() / 'public/art'
-specs = {0:(2.8,2.19,.38), 5:(2.67,2.03,.37), 8:(2.7,2.08,.37),
+specs = {1:(2.73,1.95,.37),2:(2.46,1.93,.36),3:(3.29,2.12,.44),4:(2.65,1.97,.37),
+         6:(2.71,2.08,.39),7:(2.78,2.06,.39),10:(2.81,2.05,.38),0:(2.8,2.19,.38), 5:(2.67,2.03,.37), 8:(2.7,2.08,.37),
          9:(2.62,1.99,.36), 17:(3.03,2,.44), 18:(2.45,1.88,.45), 19:(2.89,2.01,.445)}
 for slot, (wb, width, radius) in specs.items():
-    sport = slot < 10
+    sport = slot <= 10
     src = 'GT.blend' if sport else f'vx_car_{slot}_source.blend'
+    if not (folder/src).exists():continue
     bpy.ops.wm.open_mainfile(filepath=str(folder/src))
     if sport:
         for col in list(bpy.data.collections):
             if not col.name.startswith(f'{slot:02d} |'):
                 bpy.data.collections.remove(col)
-    wheel = 'sport' if sport else 'utility'
+    bpy.data.orphans_purge(do_recursive=True)
+    if not any(o.type=="MESH" for o in bpy.context.scene.objects):continue
+    wheel = 'sport' if sport and slot!=3 else 'utility'
     bpy.ops.import_scene.gltf(filepath=str(art/f'vx_wheel_{wheel}_detail.glb'))
     parts = [o for o in bpy.context.selected_objects if o.type=='MESH']
     assert parts and all(o.parent is None for o in parts)

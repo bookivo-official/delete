@@ -1143,17 +1143,29 @@ export function car(id, style = {}, cheap = false, low = false) {
     ctx.fillText("VELOCITY", 12, 46);
     ctx.fillStyle = "#00dfff";
     ctx.fillText("X", 216, 46);
+    ctx.strokeStyle = "#94a2ae";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 252, 60);
+    for (const x of [9, 247])
+      for (const y of [9, 55]) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, 2 * Math.PI);
+        ctx.fillStyle = "#bcc6d0";
+        ctx.fill();
+      }
     mesh(
       root,
       new T.PlaneGeometry(0.49, 0.124),
       new T.MeshBasicMaterial({ map: new T.CanvasTexture(plate) }),
       0,
       tall(id) ? 0.633 : 0.428,
-      id === 8 || id === BLENDER_APEX_ID
-        ? -l / 2 - 0.138
-        : id
-          ? -l / 2 - 0.069
-          : -1.917,
+      fittedBlender && id <= 10
+        ? -l / 2 - 0.091
+        : id === 8 || id === BLENDER_APEX_ID
+          ? -l / 2 - 0.138
+          : id
+            ? -l / 2 - 0.069
+            : -1.917,
     ).rotation.y = Math.PI;
   }
   for (let s of sides)
@@ -1197,6 +1209,22 @@ export function car(id, style = {}, cheap = false, low = false) {
           m,
           id,
         );
+      if (wheelDetail && !apex) {
+        // Only the rotor and spokes rotate. The caliper follows steering.
+        const size = r / 0.37;
+        const offset = (tall(id) || id >= 21 ? 0.143 : 0.169) * size;
+        piece(
+          pivot,
+          m.red,
+          s * 0.064 * size,
+          0.022 * size,
+          -f * offset,
+          0.041 * size,
+          0.172 * size,
+          0.067 * size,
+          0.018,
+        );
+      }
       wheels.push({ pivot, o, f, r, s });
       if (!cheap)
         pool(root, 0, 0.84, 1.58, 0.977, 0.019).position.set(

@@ -17,7 +17,7 @@ try {
   page.on("pageerror", (e) => failures.push(e.message));
   page.on("response", (r) => {
     if (!r.ok() && r.status() >= 400) failures.push(r.url());
-    if (r.ok() && r.url().includes("atelier3"))
+    if (r.ok() && r.url().includes(".glb"))
       models.add(r.url().split("/").pop().split("?")[0]);
   });
   page.setDefaultTimeout(120000);

@@ -5,18 +5,18 @@ import * as T from "three";
 export function finishCoat(material, original, style, detail, apex = false) {
   const matte = style.paint === 14;
   material.side = T.DoubleSide;
-  material.metalness = matte ? 0.12 : 0.23;
-  material.roughness = matte ? 0.6 : apex ? 0.335 : 0.295;
-  material.envMapIntensity = matte ? 0.64 : apex ? 0.83 : 0.95;
+  material.metalness = matte ? 0.12 : 0.49;
+  material.roughness = matte ? 0.6 : apex ? 0.235 : 0.212;
+  material.envMapIntensity = matte ? 0.64 : apex ? 0.96 : 1.03;
   if (!material.isMeshPhysicalMaterial) return;
   material.ior = 1.47;
-  material.specularIntensity = matte ? 0.36 : apex ? 0.46 : 0.53;
-  material.clearcoat = matte ? 0.12 : apex ? 0.45 : 0.66;
-  material.clearcoatRoughness = matte ? 0.37 : apex ? 0.255 : 0.205;
-  if (!detail || matte || !original) return;
+  material.specularIntensity = matte ? 0.36 : apex ? 0.77 : 0.84;
+  material.clearcoat = matte ? 0.12 : apex ? 0.77 : 0.94;
+  material.clearcoatRoughness = matte ? 0.37 : apex ? 0.144 : 0.122;
+  if (matte || !original) return;
   // Sparse, anti-aliased metallic flakes. Changes roughness, not paint colour;
   // uses no extra textures and fades away at distance.
-  material.customProgramCacheKey = () => "fleet-coat-micrograin-1";
+  material.customProgramCacheKey = () => "fleet-coat-micrograin-2";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
       "varying vec3 vxCoatPos;\n" +
@@ -26,15 +26,27 @@ export function finishCoat(material, original, style, detail, apex = false) {
       );
     shader.fragmentShader =
       "varying vec3 vxCoatPos;\n" +
-      shader.fragmentShader.replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
+        #include <color_fragment>
+        // Ground occlusion fades towards the belt line. The pigment darkens
+        // independently of the clearcoat and environment reflections.
+        float heightFactor = smoothstep(.09,.93,vxCoatPos.y);
+        float grazing = pow(max(0.,1.-abs(dot(normalize(vNormal),normalize(vViewPosition)))),2.);
+        diffuseColor.rgb *= mix(.36,.94,heightFactor) * (1.-.28*grazing);
+      `,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
       vec3 vxGrain = vxCoatPos * 182.0;
       vec3 vxCell = floor(vxGrain);
       float vxDot = fract(sin(dot(vxCell,vec3(13.77,53.37,91.31))) * 43892.51);
       float vxStable = 1.0 - smoothstep(0.45, 1.45, length(fwidth(vxGrain)));
       roughnessFactor = clamp(roughnessFactor + (vxDot - .50) * .07 * vxStable,.18,.9);`,
-      );
+        );
   };
 }
 
@@ -47,9 +59,28 @@ export function surfaceFinish(m, n) {
     m.roughness = /tread/.test(n) ? 0.88 : 0.74;
     m.envMapIntensity = 0.38;
   } else if (/glass|windscreen|window/.test(n)) {
-    m.metalness = 0.04;
-    m.roughness = /smoked|tint/.test(n) ? 0.235 : 0.165;
-    m.envMapIntensity = 1.08;
+    m.metalness = 0.28;
+    m.color.setHex(0x17232e);
+    m.customProgramCacheKey = () => "vxGlassGradient";
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        "varying float vxGlassY;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\n vxGlassY=position.y;",
+        );
+      shader.fragmentShader =
+        "varying float vxGlassY;\n" +
+        shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `
+        #include <color_fragment>
+        diffuseColor.rgb *= .36 + 1.21*smoothstep(.55,1.45,vxGlassY);
+      `,
+        );
+    };
+    m.roughness = /smoked|tint/.test(n) ? 0.165 : 0.102;
+    m.envMapIntensity = 1.32;
     if (m.isMeshPhysicalMaterial) {
       m.ior = 1.48;
       m.specularIntensity = 0.87;
@@ -81,13 +112,46 @@ export function vehicleStudio(hdr) {
   const scene = new T.Scene();
   scene.background = new T.Color(0x141b22);
   scene.fog = new T.FogExp2(0x141b22, 0.035);
-  if (hdr) scene.environment = hdr;
-  scene.environmentIntensity = 0.89;
+  if (hdr?.image?.data && hdr.type === T.HalfFloatType) {
+    // Two long horizontal light banks and a row of roof diffusers in the
+    // garage reflection. Leave the shared HDR pixels untouched for races.
+    const { width, height, data } = hdr.image,
+      pixels = data.slice();
+    const half = T.DataUtils.toHalfFloat;
+    const white = [half(6), half(6.5), half(7)];
+    const warm = [half(3.8), half(3.5), half(3)];
+    for (let y = 0; y < height; y++) {
+      const v = y / height;
+      if (v < 0.51 || v > 0.91) continue;
+      for (let x = 0; x < width; x++) {
+        const u = x / width;
+        const panel = (u * 6) % 1;
+        const offset = v + 0.042 * Math.cos(u * Math.PI * 4);
+        const bank = offset > 0.572 && offset < 0.594 && panel < 0.88;
+        const roof = v > 0.698 && v < 0.855 && panel > 0.17 && panel < 0.275;
+        const line = offset > 0.612 && offset < 0.618 && panel < 0.88;
+        if (bank || roof || line)
+          pixels.set(bank || line ? white : warm, 4 * (y * width + x));
+      }
+    }
+    const map = new T.DataTexture(
+      pixels,
+      width,
+      height,
+      T.RGBAFormat,
+      T.HalfFloatType,
+    );
+    map.flipY = hdr.flipY;
+    map.mapping = T.EquirectangularReflectionMapping;
+    map.needsUpdate = true;
+    scene.environment = map;
+  } else if (hdr) scene.environment = hdr;
+  scene.environmentIntensity = 0.72;
   scene.environmentRotation.y = -0.32;
-  scene.add(new T.HemisphereLight(0xe8f0ff, 0x92929a, 0.86));
+  scene.add(new T.HemisphereLight(0xe8f0ff, 0x47495a, 0.61));
   const lights = [
-    [0xfff5e9, 1.74, 4, 8, 6],
-    [0xd4e4ff, 1.13, -4, 4, -4],
+    [0xfff5e9, 1.34, 4, 8, 6],
+    [0xd4e4ff, 1.58, -4, 4, -4],
     [0xe2edff, 0.5, 1, 2.8, -7],
   ];
   for (const [color, power, x, y, z] of lights) {
@@ -98,8 +162,8 @@ export function vehicleStudio(hdr) {
   const floor = new T.Mesh(
     new T.PlaneGeometry(160, 160),
     new T.MeshStandardMaterial({
-      color: 0x343d46,
-      roughness: 0.66,
+      color: 0x20272d,
+      roughness: 0.36,
       metalness: 0.16,
     }),
   );
@@ -145,7 +209,7 @@ export function vehicleStudio(hdr) {
 const roadProbes = new Map();
 // Stable, low-cost roughness-filtered sky/ground probes. These are local
 // artwork, not scene ray tracing or reflections of individual nearby objects.
-export function roadVehicleProbe(track, options) {
+export function roadVehicleProbe(track, options, forest) {
   const phase = options.Time || [5, 4, 3, 3, 5, 2, 1][track];
   const key =
     phase === 5
@@ -157,7 +221,9 @@ export function roadVehicleProbe(track, options) {
         : [1, 3, 4].includes(phase)
           ? "warm"
           : "day";
-  if (roadProbes.has(key)) return roadProbes.get(key);
+  const trees = forest?.image && [2, 6].includes(track) && key !== "night";
+  const cacheKey = trees ? key + "-forest" : key;
+  if (roadProbes.has(cacheKey)) return roadProbes.get(cacheKey);
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 128;
@@ -191,10 +257,27 @@ export function roadVehicleProbe(track, options) {
     ctx.fillStyle = g;
     ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   }
+  if (trees) {
+    const img = forest.image;
+    for (let i = 0; i < 45; i++) {
+      const h = 9 + 12 * (1 + Math.sin(3.41 * i));
+      ctx.drawImage(
+        img,
+        ((i % 4) * img.width) / 4,
+        0,
+        img.width / 4,
+        img.height,
+        i * 6 - 4,
+        70 - h,
+        h * 0.47,
+        h,
+      );
+    }
+  }
   const photo = new T.CanvasTexture(c);
   photo.colorSpace = T.SRGBColorSpace;
   photo.mapping = T.EquirectangularReflectionMapping;
   photo.userData.shared = true;
-  roadProbes.set(key, photo);
+  roadProbes.set(cacheKey, photo);
   return photo;
 }

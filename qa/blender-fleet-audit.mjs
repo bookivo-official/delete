@@ -94,6 +94,10 @@ for (let i = 0; i < 26; i++) {
 }
 for (const name of [
   "vx_wheel_sport.glb",
+  "vx_wheel_sport_detail.glb",
+  "vx_wheel_luxury_detail.glb",
+  "vx_wheel_utility_detail.glb",
+  "vx_wheel_formula_detail.glb",
   "vx_wheel_formula.glb",
   "vx_wheel_utility.glb",
   "vx_wheel_luxury.glb",

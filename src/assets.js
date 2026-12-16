@@ -14,10 +14,10 @@ export const source = (name) =>
     name +
     (["solstice_blender.glb", "solstice_tire.glb"].includes(name)
       ? "?v=reference2"
-      : /^vx_car_(00|05|08|09|17|18|19)\.glb$/.test(name)
+      : /^vx_car_(17|18|19)\.glb$/.test(name)
         ? "?v=atelier3"
-        : /^vx_car_(01|03)\.glb$|^vx_wheel_.*_detail\.glb$/.test(name)
-          ? "?v=premium-fleet1"
+        : /^vx_car_(0[0-9]|10)\.glb$|^vx_wheel_.*_detail\.glb$/.test(name)
+          ? "?v=forged4"
           : name === "vx_forest_detail.glb"
             ? "?v=close-forest1"
             : name.startsWith("vx_")

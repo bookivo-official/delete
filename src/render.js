@@ -134,7 +134,7 @@ export function grid(r, p) {
   cam.far = 3000;
 
   const roadProbe = p.settings.Reflections
-    ? roadVehicleProbe(r.t.id, r.options)
+    ? roadVehicleProbe(r.t.id, r.options, art.conifers)
     : null;
   models = r.all.map((c, i) => {
     let m = car(
@@ -152,7 +152,7 @@ export function grid(r, p) {
       });
       for (const m of reflectors) {
         m.envMap = roadProbe;
-        m.envMapIntensity *= 0.72;
+        m.envMapIntensity *= 0.92;
       }
     }
     world.scene.add(m.root);
