@@ -1,3 +1,4 @@
+import { canopyShade, sunMist } from "./woodland.js";
 import { createForest } from "./forest.js";
 import { photoCrown, vergeGeometry } from "./valley.js";
 import { mountainBlenderMesh, mountainMesh } from "./mountain.js";
@@ -336,7 +337,7 @@ export function terrain(scene, t, q, settings) {
     photo &&
     new T.MeshLambertMaterial({
       map: photo,
-      color: 0xffffff,
+      color: 0xb2aa85,
       alphaTest: 0.43,
       side: T.DoubleSide,
     });
@@ -344,7 +345,7 @@ export function terrain(scene, t, q, settings) {
     mixed &&
     new T.MeshLambertMaterial({
       map: mixed,
-      color: 0xffffff,
+      color: t.id === 2 ? 0x9a8957 : 0x92a870,
       alphaTest: 0.46,
       side: T.DoubleSide,
     });
@@ -385,7 +386,7 @@ export function terrain(scene, t, q, settings) {
     new T.MeshLambertMaterial({
       vertexColors: true,
       side: T.DoubleSide,
-      color: t.id === 6 ? 0xaab485 : 0xe7c485,
+      color: t.id === 6 ? 0xaab485 : 0xbc9353,
     });
   let boulder = scanned("rock_07"),
     fern = scanned("fern_02"),
@@ -413,7 +414,90 @@ export function terrain(scene, t, q, settings) {
       : [],
     blenderTree(i, true),
   ]);
+  const scenery = new Map();
+  const stands = [];
+  const woodland = alpine && density && art.woodland && art.sprays;
+  const sprays =
+    woodland &&
+    new T.MeshLambertMaterial({
+      map: art.sprays,
+      alphaTest: 0.32,
+      side: T.DoubleSide,
+      vertexColors: true,
+    });
+  const timber =
+    woodland &&
+    new T.MeshLambertMaterial({
+      map: art.bark,
+      color: 0xad947a,
+      side: T.DoubleSide,
+    });
   for (let chunk = 0; chunk < t.len; chunk += 140) {
+    if (woodland) {
+      const grove = { Fir: [], Maple: [] };
+      for (
+        let at = chunk + 5;
+        at < Math.min(t.len, chunk + 140);
+        at += q < 2 ? 17 : 10
+      ) {
+        if (t.id === 2 && at > 295 && at < 419) continue;
+        for (const side of [-1, 1]) {
+          const seed = at * side;
+          if (
+            t.id === 6 &&
+            (random(seed + 891) < 0.18 || (side < 0 && at % 48 > 29))
+          )
+            continue;
+          if (
+            t.id === 2 &&
+            (random(seed + 241) < 0.49 || (at > 35 && at < 138))
+          )
+            continue;
+          const station = at + random(seed) * 5;
+          const offset = 11.15 + random(seed + 737) * 1.65;
+          const p = slopePoint(station, side, offset, 0.15);
+          if (!safe(p, 0.58)) continue;
+          const maple =
+            t.id === 6 ? random(seed + 623) < 0.73 : random(seed + 623) < 0.025;
+          const angle =
+            t.at(station).a +
+            (side < 0 ? Math.PI : 0) +
+            random(seed + 56) * 0.88 -
+            0.44;
+          const radius = (maple ? 0.93 : 0.67) + random(seed + 45) * 0.27;
+          const height = 0.79 + random(seed + 97) * 0.41;
+          stands.push({
+            station,
+            offset,
+            height: height * (maple ? 13 : 17),
+            sign: side,
+            seed,
+          });
+          grove[maple ? "Maple" : "Fir"].push([
+            p,
+            radius,
+            height,
+            radius,
+            angle,
+          ]);
+        }
+      }
+      for (const [type, rows] of Object.entries(grove))
+        if (rows.length) {
+          for (const [suffix, mat] of [
+            ["Bark", timber],
+            ["Sprays", sprays],
+          ]) {
+            const geo = art.woodland.getObjectByName(type + suffix)?.geometry;
+            if (!geo) continue;
+            const key = type + suffix;
+            if (!scenery.has(key)) scenery.set(key, geo.clone());
+            const tree = stamp(scene, scenery.get(key), mat, rows, q > 1);
+            tree.name = "Blender roadside " + type + suffix;
+            tree.userData.lod = 1;
+          }
+        }
+    }
     let trees = crowns.map(() => []),
       tufts = [],
       logs = [],
@@ -449,7 +533,7 @@ export function terrain(scene, t, q, settings) {
                 -0.012,
               ),
               0.65 + rand(b + 71) * 0.6,
-              0.2 + rand(b + 32) * 0.65,
+              0.19 + rand(b + 32) * 0.38,
               0.85,
               rand(73 + b) * 6.28,
             ]);
@@ -463,12 +547,14 @@ export function terrain(scene, t, q, settings) {
             h =
               (6.5 + rand(j + 8) * 14) *
               (0.86 + 0.14 * Math.cos(n * 0.041 + s));
+          if (t.id === 2 && at < 162 && at > 28)
+            h *= 0.31 + 0.33 * rand(j + 71);
           if (!safe(p, 1.8) || rand(j + 15) < 0.23) continue;
           const r = rand(j + 91),
             groves = 0.5 + 0.5 * Math.sin(n * 0.033 + s * 1.3);
           const kind =
             mixed &&
-            r < (t.id === 2 ? 0.27 + groves * 0.23 : 0.21 + groves * 0.19)
+            r < (t.id === 2 ? 0.025 + groves * 0.065 : 0.21 + groves * 0.19)
               ? t.id === 6 && (p.y > 12 || rand(j + 83) > 0.6)
                 ? 6
                 : rand(j + 81) > 0.47
@@ -563,6 +649,8 @@ export function terrain(scene, t, q, settings) {
       near.receiveShadow = false;
     });
   }
+  if (woodland && q >= 2 && t.id === 6) sunMist(scene, t);
+  if (settings.Shadows) canopyShade(scene, t, stands);
   if (alpine && forestTrees.length)
     scene.userData.animateForest = createForest(
       scene,

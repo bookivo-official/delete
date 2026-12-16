@@ -114,7 +114,7 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
     let center = t.world(r.me.s + 16, r.me.x);
     sun.position.set(60 * Math.cos(a), 80 * elevation, 35).add(center);
     if (alpine)
-      sun.position.set(81 * Math.cos(a), 24 + 46 * elevation, 33).add(center);
+      sun.position.set(87 * Math.cos(a), 22 + 44 * elevation, 31).add(center);
     sun.target.position.copy(center);
     sun.color.set(0xfff8f1).lerp(new T.Color(0xff8b46), warmth);
     sun.intensity = day * cloud * (1.15 + elevation * 1.21);
@@ -130,8 +130,8 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
     if (!weather) ambient.lerp(new T.Color(0xff9462), warmth * day * 0.84);
     if (alpine) {
       sun.color.set(0xfff5dd).lerp(new T.Color(0xffad64), warmth);
-      sun.intensity *= 1.23;
-      hem.intensity *= 0.87;
+      sun.intensity *= 1.36;
+      hem.intensity *= 0.73;
     }
     sky.color.copy(ambient);
     night.visible = day < 0.3;
@@ -153,6 +153,8 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
       scene.fog.far = settings.Distance ? 610 : 405;
       scene.fog.color.lerp(new T.Color(0x7794a2), day * 0.53);
     }
+    scene.userData.sunMist?.(sun, day, weather);
+    scene.userData.shade?.(day, cloud, a, r.me.s);
     panorama?.(scene, sun, day, weather, warmth);
     lamps.color.set(day < 0.55 ? 0xffefd0 : 0x79858b);
     windows.forEach((m) => m.color.setScalar(0.59 + (1 - day) * 0.68));

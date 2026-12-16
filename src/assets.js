@@ -34,6 +34,7 @@ async function load(name) {
     file.userData.shared = true;
     if (ext === "hdr") file.mapping = T.EquirectangularReflectionMapping;
     else {
+      if (key === "sprays") file.flipY = false;
       file.colorSpace = key.includes("nor") ? T.NoColorSpace : T.SRGBColorSpace;
       file.wrapS = file.wrapT = T.RepeatWrapping;
       file.anisotropy = 4;
@@ -110,6 +111,8 @@ export async function prepare(id, progress, cars = [], quality = 3) {
     list.push(
       "alps.webp",
       "conifers.webp",
+      "sprays.webp",
+      "woodland.glb",
       "mixedforest.webp",
       "fern_02.glb",
       "fern_02.webp",

@@ -40,7 +40,7 @@ try {
         document.querySelector("#speed").innerText.match(/(\d+)\s*KM/i)?.[1],
       ) >= 55,
   );
-  await page.screenshot({ path: "screenshots/atelier/drive.jpg", quality: 94 });
+  await page.screenshot({ path: process.env.VX_SHOT || "screenshots/atelier/drive.jpg", quality: 94 });
   await page.keyboard.up("w");
   assert.ok(models.has("vx_car_08.glb"));
   assert.deepEqual(failures, []);

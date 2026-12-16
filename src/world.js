@@ -1,3 +1,4 @@
+import { sweep } from "./woodland.js";
 import { blenderTree } from "./nature.js";
 import { art } from "./assets.js";
 import { terrain, facilities } from "./nature.js";
@@ -299,15 +300,16 @@ export function environment(t, settings, options) {
     map: road,
     normalMap: normal || null,
     normalScale: new T.Vector2(0.42, 0.42),
-    color: night ? 0x7e869a : id === 2 ? 0xa3a29f : 0xc5c6c9,
+    color: night ? 0x7e869a : id === 2 ? 0xd4c2ab : 0xc5c6c9,
   });
   // Separate shoulder and running surface to avoid coplanar flicker on banks.
   const edge = wild ? 6.8 : 7.82;
-  strip(-edge, edge, 0, 0, roadMat);
+  if (!sweep(scene, t, n, "Pavement", edge, roadMat))
+    strip(-edge, edge, 0, 0, roadMat);
   const green = art.sparse_grassDiffuse?.clone();
   if (green) {
     green.userData.shared = false;
-    green.repeat.set(3, t.len / 9);
+    green.repeat.set(id === 2 || wild ? 1 : 3, t.len / 9);
   }
   let grass = new T.MeshStandardMaterial({
     map: green || null,
@@ -320,7 +322,7 @@ export function environment(t, settings, options) {
   if (id === 2 || wild) {
     steel.color.set(0x626b6e);
     steel.roughness = 0.52;
-    grass.color.set(wild ? 0x87926d : 0xa1a074);
+    grass.color.set(wild ? 0x87926d : 0xffd581);
   }
   if (rural && !wild)
     for (let s of [-1, 1])
@@ -329,8 +331,10 @@ export function environment(t, settings, options) {
     let a = side;
     if (!wild) strip(7.42 * a, 7.58 * a, 0.022, 0.022, highwayWhite || white);
     if (rural) {
-      strip(9.84 * a, 9.84 * a, 0.44, 0.75, steel);
-      strip(9.78 * a, 10 * a, 0.75, 0.75, steel);
+      if (!sweep(scene, t, n, "WBeam", a, steel.clone())) {
+        strip(9.84 * a, 9.84 * a, 0.44, 0.75, steel);
+        strip(9.78 * a, 10 * a, 0.75, 0.75, steel);
+      }
     } else {
       strip(9.9 * a, 9.9 * a, -0.3, 0.87, steel);
       strip(9.86 * a, 9.86 * a, 0.64, 0.74, cyan);
@@ -476,8 +480,19 @@ export function environment(t, settings, options) {
         add(cube, white, t.world(s, off, 0.016), 0.12, 0.015, 3.8, a, -slope);
     for (let side of [-1, 1]) {
       let pos = (x, h) => t.world(s, x * side, h);
-      if (rural) add(cube, steel, pos(9.96, 0.36), 0.12, 1.1, 0.16, a);
-      else
+      if (rural) {
+        add(cube, steel, pos(9.96, 0.31), 0.12, 0.88, 0.16, a);
+        if ((id === 2 || wild) && i % 3 === 0)
+          add(
+            cube,
+            highwayWhite || white,
+            pos(9.76, 0.604),
+            0.043,
+            0.103,
+            0.135,
+            a,
+          );
+      } else
         add(
           cube,
           i % 2 ? cyan : white,
