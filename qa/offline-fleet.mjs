@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
+
 import { chromium } from "playwright";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || "/tmp/chromium",
@@ -30,17 +30,25 @@ const act = async (name) => {
   await target.evaluate((x) => x.click());
 };
 try {
-  await page.goto(pathToFileURL(process.cwd() + "/Velocity-X.html").href);
+  // Provide just the top-level document. Chromium can disable file: navigation.
+  const entry = "http://localhost/Velocity-X.html";
+  await page.route("**/*", route => {
+    if (route.request().url() === entry)
+      return route.fulfill({path:"Velocity-X.html",contentType:"text/html"});
+    errors.push(route.request().url().slice(0,120));
+    return route.abort();
+  });
+  await page.goto(entry);
   await act("Garage");
   assert.equal(await page.locator("[data-k=Vehicle] option").count(), 26);
   await page.locator("[data-k=Vehicle]").selectOption("18");
   await act("Test");
   await page.locator("#hud").waitFor({ state: "attached", timeout: 45000 });
   await page.keyboard.down("w");
-  await page.evaluate(() => window.step(13));
+  await page.evaluate(() => window.step(28));
   await page.keyboard.up("w");
   const speed = await page.locator("#speed").innerText();
-  assert.ok(Number(speed.replaceAll(" ", "").match(/\d+/)?.[0]) > 0);
+  assert.ok(Number(speed.match(/(\d+)\s*KM/i)?.[1]) > 0);
   assert.deepEqual(errors, []);
   console.log("Live network disabled: all 26 in menu; Blender Ridge 4X test-drive", speed);
 } finally {

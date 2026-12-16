@@ -10,7 +10,7 @@ p.on("response", (r) => {
 });
 p.on("console", (m) => {
   if (m.type() === "error" || m.text().includes("fallback"))
-    errors.push(m.text().slice(0, 110));
+    errors.push(m.text().slice(0, 110) + " " + m.location().url.slice(0, 130));
 });
 const ready = (sel) => p.waitForSelector(sel, { timeout: 90000 });
 const select = (k, v) =>

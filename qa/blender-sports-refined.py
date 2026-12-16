@@ -196,6 +196,11 @@ def body_model(slot):
  bright=mat('Metal_Exterior_%02d'%slot,0xb9c3ca if k=='coach' else 0x626b74,.57,.36,.12)
  # hood and shoulder share the same front/rear arcs as the wheel geometry
  sill=.28 if k=='coach' else .127 if k in ['fin','teardrop'] else .157
+ atelier=slot in (0,5,8,9)
+ if atelier:
+  rows=BELTS[k]
+  rows[-1]=(1,.91 if slot in (8,9) else .875,*rows[-1][2:])
+  rows[0]=(-1,.909,*rows[0][2:])
  refine=k in ['concept','pony','coach','wedge']
  def widthrow(z):
   rows=BELTS[k]
@@ -281,6 +286,17 @@ def body_model(slot):
   skid=[(W*xa,sill+.006,bAx+.43),(W*(xa+.056),sill-.006,.18),(W*(xa+.041),sill-.004,fAx-.43),
         (W*.858,sill+.061,fAx-.43),(W*.801,sill+.075,.12),(W*.85,sill+.094,bAx+.42)]
   yfoil('Carved_Lower_Rocker_'+str(s),mirror(skid,s),.026,CA if k in ['coach','fin','vent','quad'] else hue)
+ if atelier:
+  # Roll the leading and trailing edges back around the corners, keeping
+  # displacement zero at both wheel openings.
+  def roll(x,z):
+   ax=(fAx if z>0 else -bAx)+archR
+   u=max(0,(abs(z)-ax)/(L-ax))
+   return z+(.155 if z<0 else -.19 if slot in (8,9) else -.235)*u**2*(abs(x)/W)**3
+  for ob in body.objects:
+   if ob.name.startswith(('Profiled_Fender','Sculpted_Side')):
+    for v in ob.data.vertices:
+     v.co.y=-roll(v.co.x,-v.co.y)
  # Glasshouse built from a unique canopy profile, not a generic sphere.
  nose,peak,bend,tail,wb0,wt0,wt1,wb1=CAB[k]
  front=[(s*W*wb0*f,bonnet(f*W*wb0,nose*L)+.006,nose*L-.036*f*f) for s,f in [(-1,1),(-1,.66),(-1,.32),(1,0),(1,.32),(1,.66),(1,1)]]
@@ -316,6 +332,8 @@ def body_model(slot):
   mz=p[2]-.11; my=p[1]+(.145 if k=='coach' else .104)
   mirrorpoly=[(.824*W,my-.016,mz+.076),(.965*W,my+.032,mz+.059),(1.074*W,my+.026,mz-.026),(1.067*W,my-.014,mz-.115),(.877*W,my-.028,mz-.079)]
   slab('Mirror_Sculpted_Housing_'+str(s),mirror(mirrorpoly,s),(0,-.046,0),base if k not in ['fin','blade'] else CA)
+  if atelier:
+   box('Mirror turn signal',(s*W*.942,my-.01,mz+.061),(.128,.013,.014),LE,.005)
   flatcurve('Mirror_Stem_'+str(s),[p,(W*.846*s,my-.028,mz),(.951*W*s,my,mz-.054)],.015,CA)
  # Side intakes use individually configured vector profiles on the side shell.
  side_arches={
@@ -406,44 +424,71 @@ def body_model(slot):
   ww=.472*W
   central=[(-ww,fl+.003),(ww,fl+.003),(ww+.036,fl+.071),(-ww-.036,fl+.071)]
   sides.append(central)
- tess_high('Front_Nose_With_Real_Three_Vents',outer,[hole,*sides],fp,base)
- if refine:
-  # Join outer fascia to wheel-side skin with a narrow painted corner return.
-  # The fascia and shoulder had independent end widths and previously frayed.
-  for s in (-1,1):
-   x0=s*W*.963
-   y0=top[-1][1]; z0=fp(x0,y0)[2]
-   z1=z0-({'coach':.12,'pony':.115,'concept':.08,'wedge':.065}[k])
-   rr=[]
-   for t in span(0,1,12):
-    y=lerp(low+(.014 if k=='coach' else .023)*.963**2,y0,t)
-    y1=lerp(sill,section(z1)[-1][1],t)
-    v0=fp(x0,y);v1=side(z1,y1,s)
-    rr.append([v0,(lerp(v0[0],v1[0],.54)+.017*s,lerp(y,y1,.44),lerp(v0[2],z1,.43)),v1])
-   panel('Molded_Bumper_Corner_Return_'+str(s),rr,base,True,s<0)
- for j,Q in enumerate([hole,*sides]):
-  outside=[fp(x,y) for x,y in Q];inside=[fp(x*.986,lerp(base_y,y,.96),-.066) for x,y in Q];n=len(Q)
-  mesh(f'Front_Duct_Deep_Sidewalls_{j}',outside+inside,[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)],CA)
-  patch(f'Front_Duct_Screen_{j}',inside,EC)
-  cn=sum(x for x,y in Q)/n;cy=sum(y for x,y in Q)/n
-  if j==0 and k=='coach':
-   for i,x in enumerate(span(-.352*W,.352*W,15)):
-    flatcurve(f'Coach_Deep_Vertical_Chrome_{i}',[fp(x,floor+.012,-.048),fp(x,front_h-.068,-.046)],.006,bright)
-   flatcurve('Coach_Thin_Machined_Reveal',[fp(x,y,.002) for x,y in Q+Q[:1]],.008,bright)
-  elif j==0 and k=='pony':
-   flatcurve('Pony_Blackened_Machined_Intake_Lip',[fp(x,y,.003) for x,y in Q+Q[:1]],.011,GR)
-   for i in range(4):
-    yy=lerp(floor,front_h-.072,(i+.8)/5)
-    flatcurve('Pony_Wide_Grille_Spanner_'+str(i),[fp(x,yy,-.027) for x in [-.41*W,0,.41*W]],.005,GR)
-  elif j==0 and k=='arc':
-   flatcurve('Arc_Horseshoe_Thin_Metal_Grille',[fp(x,y,.003) for x,y in Q+Q[:1]],.012,bright)
-  else:
-   rangeX=max(x for x,y in Q)-min(x for x,y in Q)
-   for i in range(4):
-    y=cy+(i-1.5)*.021
-    flatcurve('Grille_Blade_%s_%d'%(j,i),[fp(cn-rangeX*.31,y,-.058),fp(cn+rangeX*.31,y,-.058)],.0045,bright if k=='pony' and j==0 else GR)
- splitter=[fp(W*f,low-.027+(f*f)*.018,.020) for f in span(-.95,.95,13)]
- yfoil('Hand_Shaped_Front_Carbon_Splitter',splitter+[(x,y,z-.14) for x,y,z in reversed(splitter)],.022,CA)
+ if atelier:
+  noseW=widthrow(L)[0]
+  def lip(u,t,d=0):
+   x=u*noseW*(.925+.075*t)
+   return (x,lerp(sill,bonnet(noseW*u,L),t),roll(x,L)+d)
+  for sign in (-1,1):
+   # Each vertical station carries an independently shaped duct throat.
+   if slot in (8,9):
+    profile=[(0,.015,.39),(.30,.015,.44),(.42,.06,.55),(.46,.08,.58),(.62,.04,.68),(.90,.02,.78),(.95,.04,.65),(1,.08,.52)]
+   else:
+    profile=[(0,.11,.57),(.27,.065,.54),(.46,.05,.47),(.51,.07,.45),(.65,.1,.51),(.83,.16,.68),(.93,.22,.61),(1,.25,.52)]
+   for idx,(a,b) in enumerate(zip(profile,profile[1:])):
+    cols=[tuple(lerp(x,y,t) for x,y in zip(a,b)) for t in span(0,1,5)]
+    for label,material,depths in [
+      ('chin',CA,lambda l,h:[(0,.012),(l,.016)]),
+      ('floor',GR,lambda l,h:[(l,.016),(l+.045,-.072)]),
+      ('radiator',EC,lambda l,h:[(l+.045,-.072),(h-.04,-.072)]),
+      ('ceiling',CA,lambda l,h:[(h-.04,-.072),(h,0)]),
+      ('brow',base,lambda l,h:[(h,0),(h+.07,.012),(1,0)])]:
+     panel('Front_'+label,[[lip(sign*u,t,d) for t,d in depths(lo,hi)] for u,lo,hi in cols],material,True,sign<0)
+    if idx in (2,6):
+     panel('Air curtain bridge',[[lip(sign*(u+.085*(hi-t)),t,.018) for t in (lo,hi)] for u,lo,hi in cols],base,True,sign<0)
+     for u,lo,hi in (a,b):
+      panel('Duct reveal',[[lip(sign*(u+.085*(hi-t)),t,d) for d in (.018,-.078)] for t in (lo,hi)],CA)
+   blade=[lip(sign*u,0,.057) for u in span(0,1,15)]
+   yfoil('Swept splitter',blade+[(x,y,z-.19) for x,y,z in reversed(blade)],.037,CA)
+ else:
+  tess_high('Front_Nose_With_Real_Three_Vents',outer,[hole,*sides],fp,base)
+  if refine:
+   # Join outer fascia to wheel-side skin with a narrow painted corner return.
+   # The fascia and shoulder had independent end widths and previously frayed.
+   for s in (-1,1):
+    x0=s*W*.963
+    y0=top[-1][1]; z0=fp(x0,y0)[2]
+    z1=z0-({'coach':.12,'pony':.115,'concept':.08,'wedge':.065}[k])
+    rr=[]
+    for t in span(0,1,12):
+     y=lerp(low+(.014 if k=='coach' else .023)*.963**2,y0,t)
+     y1=lerp(sill,section(z1)[-1][1],t)
+     v0=fp(x0,y);v1=side(z1,y1,s)
+     rr.append([v0,(lerp(v0[0],v1[0],.54)+.017*s,lerp(y,y1,.44),lerp(v0[2],z1,.43)),v1])
+    panel('Molded_Bumper_Corner_Return_'+str(s),rr,base,True,s<0)
+  for j,Q in enumerate([hole,*sides]):
+   outside=[fp(x,y) for x,y in Q];inside=[fp(x*.986,lerp(base_y,y,.96),-.066) for x,y in Q];n=len(Q)
+   mesh(f'Front_Duct_Deep_Sidewalls_{j}',outside+inside,[(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)],CA)
+   patch(f'Front_Duct_Screen_{j}',inside,EC)
+   cn=sum(x for x,y in Q)/n;cy=sum(y for x,y in Q)/n
+   if j==0 and k=='coach':
+    for i,x in enumerate(span(-.352*W,.352*W,15)):
+     flatcurve(f'Coach_Deep_Vertical_Chrome_{i}',[fp(x,floor+.012,-.048),fp(x,front_h-.068,-.046)],.006,bright)
+    flatcurve('Coach_Thin_Machined_Reveal',[fp(x,y,.002) for x,y in Q+Q[:1]],.008,bright)
+   elif j==0 and k=='pony':
+    flatcurve('Pony_Blackened_Machined_Intake_Lip',[fp(x,y,.003) for x,y in Q+Q[:1]],.011,GR)
+    for i in range(4):
+     yy=lerp(floor,front_h-.072,(i+.8)/5)
+     flatcurve('Pony_Wide_Grille_Spanner_'+str(i),[fp(x,yy,-.027) for x in [-.41*W,0,.41*W]],.005,GR)
+   elif j==0 and k=='arc':
+    flatcurve('Arc_Horseshoe_Thin_Metal_Grille',[fp(x,y,.003) for x,y in Q+Q[:1]],.012,bright)
+   else:
+    rangeX=max(x for x,y in Q)-min(x for x,y in Q)
+    for i in range(4):
+     y=cy+(i-1.5)*.021
+     flatcurve('Grille_Blade_%s_%d'%(j,i),[fp(cn-rangeX*.31,y,-.058),fp(cn+rangeX*.31,y,-.058)],.0045,bright if k=='pony' and j==0 else GR)
+  splitter=[fp(W*f,low-.027+(f*f)*.018,.020) for f in span(-.95,.95,13)]
+  yfoil('Hand_Shaped_Front_Carbon_Splitter',splitter+[(x,y,z-.14) for x,y,z in reversed(splitter)],.022,CA)
  # Eleven front signatures. Their housings and LED paths are distinct.
  for s in [-1,1]:
   if k in ['pony','coach','arc']:
@@ -464,6 +509,47 @@ def body_model(slot):
     de=[fp(s*W*.598,front_h*.91,.012),fp(s*W*.864,front_h*.948,.012),fp(s*W*.861,front_h*.845,.012),fp(s*W*.649,front_h*.825,.012)]
     flatcurve('Tall_Daytime_Light_Bracket_'+str(s),de,.010,LE)
   else:
+   if atelier:
+    # Conformal lens strip. Follow the deck sweep including the arch crown.
+    def on_skin(u,f,dy):
+     z=L*f
+     x=s*u*widthrow(z)[0]
+     return x,bonnet(x,z)+dy,roll(x,z)
+    def optic(u,v,dy):
+     if slot==0:
+      x=.43+.51*u
+      f=.948-.085*u*u
+      width=.014+.065*sin(u*pi)**.69
+     elif slot==5:
+      x=.54+.41*u
+      f=.956-.146*u**1.7
+      width=.008+.084*sin(u*pi)**.8
+     else:
+      x=.48+.47*u
+      f=.969-.076*u
+      width=.004+(.102 if slot==8 else .079)*min(u*1.5,(1-u)*3.0)
+     return on_skin(x,f-width*v,dy)
+    panel('Smoked swept optical recess',[[optic(u,v,.009) for v in span(0,1,7)] for u in span(0,1,25)],HG,True)
+    def guide(a,b,v0,v1,r,mat):
+     curve('Optical light guide',[optic(lerp(a,b,t),lerp(v0,v1,t),.019) for t in span(0,1,13)],r,mat,1)
+    guide(.035,.96,.16,.16,.011,LE)
+    guide(.04,.94,.99,.99,.005,bright)
+    if slot in (8,9):
+     guide(.66,.88,.18,.84,.01,LE)
+    for c in ([.32,.49] if slot in (8,9) else [.32,.52,.72]):
+     for radius,dy,material in [(.042,.021,bright),(.032,.026,GL),(.019,.028,LE)]:
+      x,y,z=optic(c,.58,dy)
+      radial('Aspheric projector','y',(x,y,z),[(0,radius),(.009,radius*.8)],material,16,True)
+    curve('Bonnet shutline',[on_skin(.38+.22*t,.95-.48*t,.005) for t in span(0,1,25)],.0035,SEAM,1)
+    for i in range(3):
+     z=.69-.033*i
+     panel('Recessed bonnet louvre',[[on_skin(u,f,.008) for u in span(.32,.48,6)] for f in (z,z+.014)],EC)
+    for j in range(2):
+     curve('Carbon turning vane',[lip(s*u,.22+.131*j,.002) for u in span(.51,.92,11)],.012,GR,1)
+    for j in range(11):
+     u=(j+.5)*.036
+     curve('Radiator fins',[lip(s*u,t,-.04) for t in (.16,.40)],.004,GR,1)
+    continue
    shape={
     'concept':[(.60,.874),(.828,.862),(.928,.684),(.83,.68),(.735,.75)],
     'round':[(.637,.835),(.673,.899),(.816,.878),(.895,.804),(.909,.700),(.855,.641),(.721,.674),(.661,.746)],
@@ -508,7 +594,9 @@ def body_model(slot):
     zz=lerp(shape[0][1],shape[-2][1],.30)*L;xx=.745*W
     light_track('Arrow_Headlamp_Daylight_'+str(s),[edge[0],(s*xx,bonnet(xx,zz)+.012,zz),edge[2]],.007,LE)
  # Tall rear lid, tail signature, cooling outlets and exhaust grouping.
- def rp(x,y,d=0):return(x,y,-L+(.13 if k=='coach' else .192)*(abs(x)/W)**3-d)
+ def rp(x,y,d=0):
+  if atelier:return (x,y,roll(x,-L)-d)
+  return(x,y,-L+(.13 if k=='coach' else .192)*(abs(x)/W)**3-d)
  rearH=min(H*.79,widthrow(-L)[1])
  rearTop=[(W*f,rearH-.04*f*f) for f in span(-.906,.906,13)]
  rearOutside=rearTop+[(W*f,sill-.029+.023*f*f) for f in span(.906,-.906,13)]
@@ -539,15 +627,44 @@ def body_model(slot):
    for j in range(2):
     x=s*W*(.64+.13*j)
     radial('Argent_Round_Tail_Orb_%s_%d'%(s,j),'z',(x,y-.052,rp(x,y,.011)[2]),[(.009,.042),(-.008,.036)],TL,14,True)
+  elif atelier:
+   def rear(u,h,d=.019):
+    return rp(W*s*u,rearH+h,d)
+   panel('Recessed smoked rear lamp fascia',[[rear(u,h,.013) for h in (-.192+.05*u,-.042)] for u in span(0,.891,28)],HG,True,s<0)
+   panel('Lower vent surround',[[rear(u,h,.024) for h in (sill-rearH-.024,-.198+.05*u)] for u in span(0,.86,17)],CA,True,s<0)
+   for j in range(3):
+    curve('Rear air exit slat',[rear(u,-.21-j*.022+.046*u,.033) for u in span(.215,.82,13)],.006,GR,1)
+   if slot==0:
+    for u in (.54,.728):
+     pts=[rear(u+.078*cos(a),-.099+.039*sin(a),.039) for a in span(0,2*pi,25)]
+     curve('Oval stop lamp bezel',pts,.016,MET,1)
+     curve('Oval red light pipe',[(x,y,z-.015) for x,y,z in pts],.011,TL,2)
+   elif slot==5:
+    curve('Swept blade tail lamp',[rear(u,-.119+.06*(u/.85)**3,.029) for u in span(.08,.85,25)],.011,TL,2)
+   else:
+    for j in range(1 if slot==8 else 3):
+     u=.655-.172*j
+     curve('Forked stop lamps',[rear(x,h,.029) for x,h in [(u+.144,-.064),(u,-.097),(u+.141,-.136)]],.012,TL,2)
+    curve('Center ribbon',[rear(x,-.097,.03) for x in span(0,u,14)],.008,TL,1)
+   for u in (.16,.32,.485):
+    slab('Diffuser strake',[rear(u,h,d) for h,d in [(sill-rearH-.058,.069),(sill-rearH+.085,.047),(sill-rearH+.09,-.12),(sill-rearH-.058,-.15)]],(.017,0,0),GR)
+   if slot in (8,9):
+    for i in range(5):
+     a=.62+i*.054
+     y0=lerp(backU[3][1],backD[3][1],a)
+     z0=lerp(backU[3][2],backD[3][2],a)
+     yfoil('Engine cover cooling vane',[(x,y0+.047-.08*x*x,z0+dz) for x,dz in [(-.5,0),(.5,0),(.5,.069),(-.5,.069)]],.015,CA)
   else:
    flatcurve('Tail_LED_Tapered_Chevron_'+str(s),[rp(W*ff*s,y+dy,.018) for ff,dy in [(.40,-.066),(.61,-.025),(.877,0),(.788,-.048)]],.010,TL)
   if k not in ['coach','round','fin']:
-   for j in range(2 if k in ['pony','quad'] else 1):
-    xx=s*(.11+j*.098 if k=='quad' else W*(.64+.10*j));rad=.053 if k=='quad' else .057
-    zz=rp(xx,sill+.087,.016)[2]
+   for j in range(2 if k in ['pony','quad'] or slot in (0,9) else 1):
+    xx=s*(.11+j*.098 if k=='quad' else W*(.64+.124*j));rad=.053 if k=='quad' else .057
+    zz=rp(xx,sill+.087,.081 if atelier else .016)[2]
+    if atelier:
+     radial('Rolled exhaust rim','z',(xx,sill+.101,zz),[(-.028,rad),(-.036,rad),(-.037,rad*.83),(-.024,rad*.81)],bright,24)
     radial('Exhaust_Tip_%s_%d'%(s,j),'z',(xx,sill+.101,zz),[(.018,rad),(-.022,rad),(-.035,rad*.76),(.016,rad*.77)],MET,18)
     radial('Exhaust_Core_%s_%d'%(s,j),'z',(xx,sill+.101,zz),[(0,rad*.744),(.017,rad*.733)],EC,12,True)
-  for j in [0,1]:
+  for j in ([] if atelier else [0,1]):
    x=s*W*(.396+j*.167)
    slab('Rear_Diffuser_Fin_%s_%d'%(s,j),[(x,sill-.048,-L+.025),(x,sill+.082,-L+.006),(x,sill+.041,-L+.41),(x,sill-.048,-L+.38)],(.027,0,0),CA)
  if k=='fin':
@@ -556,6 +673,10 @@ def body_model(slot):
   wh={'concept':.87,'round':.72,'blade':.62,'teardrop':.59,'fin':.62,'wedge':.75,'vent':.86,'quad':.82}[k]
   wy=rearH+{'concept':.14,'round':.09,'blade':.13,'teardrop':.09,'fin':.05,'wedge':.13,'vent':.26,'quad':.155}[k]
   wp=[(W*f*wh,wy+f*f*.039,-L+.105+abs(f)**2*.055) for f in span(-1,1,9)]
+  if atelier and slot in (8,9):
+   for sign in (-1,1):
+    x=sign*wh*W
+    slab('Spoiler endplate',[(x,wy+dy,-L+dz) for dy,dz in [(.008,.143),(.109,.132),(.088,.281),(.014,.315)]],(.014*sign,0,0),CA)
   yfoil('Tailored_Rear_Aero_Spoiler',wp+[(x,y+.031,z+.166-abs(x)*.034) for x,y,z in reversed(wp)],.034,base if k in ['wedge','round','quad'] else CA)
   for s in [-1,1]:
    x=s*W*wh*.56
@@ -650,6 +771,9 @@ SELECT=[int(x) for x in os.environ.get('VX_CAR_IDS','0,1,2,3,4,5,6,7,8,9,10').sp
 models={}
 for i in SELECT:
  c=body_model(i);models[i]=c;export('vx_car_%02d.glb'%i,c)
+if os.environ.get('VX_BODY_ONLY'):
+ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(O,'GT.blend'),compress=True)
+ sys.exit(0)
 wheel=model_wheels('Center Axle | Right road wheel',[(1,0,0)],.37)
 wheel.hide_render=True;wheel.hide_viewport=True
 # Editable multi-collection Blender scene and true contact-sheet renders.

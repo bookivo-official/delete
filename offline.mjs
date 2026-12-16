@@ -73,7 +73,7 @@ const compressed =
 writeFileSync(
   "Velocity-X.html",
   compressed
-    ? '<!doctype html><html lang="en"><meta charset="utf-8"><title>Velocity X 2.0</title><body style="background:#10151c;color:white;font:18px system-ui;padding:32px">Opening the offline game…<script>const packed=' +
+    ? '<!doctype html><html lang="en"><meta charset="utf-8"><title>Velocity X 2.0</title><link rel="icon" href="data:,"><body style="background:#10151c;color:white;font:18px system-ui;padding:32px">Opening the offline game…<script>const packed=' +
         JSON.stringify(compressed) +
         ';(async()=>{const toBytes=Uint8Array.fromBase64 || (s=>{const raw=atob(s);const b=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)b[i]=raw.charCodeAt(i);return b});const html=await new Response(new Blob([toBytes.call(Uint8Array,packed)]).stream().pipeThrough(new DecompressionStream("gzip"))).text();document.open();document.write(html);document.close()})().catch(e=>{document.body.textContent="Could not open the standalone edition. Try an up-to-date browser or run the supplied dist folder from a local server.";console.error(e)});</script></body></html>'
     : standalone,

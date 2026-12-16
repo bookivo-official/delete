@@ -211,8 +211,8 @@ def car(idx):
                 a=pi*(.05+.90*i/22);z=z0+wi*cos(a)
                 p=point(z,0,sign,.006)
                 sh,x,cv,lb=side(z)
-                band=.029 if utility else .011
-                vs.extend([p,(p[0]+sign*(.017 if utility else .006),lb+band,z),(p[0]+sign*.004,lb+band*(2 if utility else 1.4),z)])
+                band=.060 if rooftruck else .029 if utility else .011
+                vs.extend([p,(p[0]+sign*(.058 if rooftruck else .017 if utility else .006),lb+band,z),(p[0]+sign*(.034 if rooftruck else .004),lb+band*(2 if utility else 1.4),z)])
                 if i:
                     q=3*i
                     fs.extend([(q-3,q,q+1,q-2),(q-2,q+1,q+2,q-1)])
@@ -304,6 +304,25 @@ def car(idx):
         return extr(name,[(-a*.91,y-hh*.54,z),(-a,y+hh*.23,z),(-a*.91,y+hh*.51,z),(a*.91,y+hh*.51,z),(a,y+hh*.23,z),(a*.91,y-hh*.54,z)],(0,0,-.041 if z>0 else .041),key,.013)
     fascia('Front splitter or skid lip',F+.015,f_y-.108,fw*1.99,.08,'h' if style in ('atlas','altitude') else 'k')
     fascia('Rear diffuser or tow bumper',B-.015,r_y-.101,rw*1.96,.104,'h' if style=='atlas' else 'k')
+    if rooftruck:
+        box('Impact beam',(0,.512,F+.049),(1.83,.219,.216),'k',.049)
+        box('Rear crossmember',(0,.51,B-.045),(1.83,.204,.185),'k',.043)
+        fascia('Bash plate',F+.163,.446,.93,.116,'h')
+        for sign in [-1,1]:
+            box('Running board',(sign*w,.364,0),(.157,.085,wb-1.13),'k',.025)
+            box('Board edge',(sign*(w+.071),.371,0),(.019,.022,wb-1.19),'h',.006)
+            box('Bumper end cap',(sign*.702,.54,F+.116),(.382,.211,.14),'j',.038)
+            x=sign*.702
+            for rad,d,key in [(.081,.186,'i'),(.063,.20,'h'),(.051,.216,'q'),(.035,.227,'l')]:
+                cylinder('Fog light assembly',(x,.537,F+d),'z',rad,.024,key,16)
+            box('Indicator',(sign*.722,.746,F+.026),(.161,.059,.055),'a',.014)
+            for z in (.71,1.59):
+                box('Hood catch',(sign*.894,1.081,z),(.069,.122,.073),'k',.012)
+            for z in (-.59,.54):
+                for y in (.68,1.012):
+                    box('Exposed hinge',(sign*.922,y,z),(.08,.051,.105),'j',.009)
+            for j in range(4):
+                box('Skid slot',(sign*(.057+.098*j),.449,F+.169),(.052,.064,.013),'i',.006)
     # Grille design family, each with designed apertures, distinct vents and lamp signatures.
     GH={'lux':(.73,.35,.69),'atlas':(.85,.215,.86),'ridge':(.85,.33,.86),'granite':(.90,.228,.80),'altitude':(.81,.213,.82),'ronin':(.51,.345,.98),'sora':(.492,.225,.94),'emerald':(.66,.264,.80),'havoc':(.689,.215,1.11)}
     gy,gh,gw=GH[style]
@@ -345,6 +364,9 @@ def car(idx):
                 for x in centers:
                     cylinder('Projector surround',(s*x,hi-.017,F+.029),'z',rr*1.16,.063,'h' if style=='granite' else 'k')
                     ring_profile('Circular LED daytime running light',(s*x,hi-.017,F+.067),'z',[(-.022,rr*.94),(-.012,rr),(.0,rr),(.006,rr*.9),(.003,rr*.81),(-.019,rr*.81)],'l',26)
+                    if rooftruck:
+                        cylinder('Projector bezel',(s*x,hi-.017,F+.065),'z',.054,.015,'h')
+                        cylinder('Beam core',(s*x,hi-.017,F+.078),'z',.041,.013,'l')
                     cylinder('Projector lens',(s*x,hi-.017,F+.047),'z',rr*.72,.029,'q',20)
         else:
             inn=xo-(.370 if style=='lux' else .378 if style=='altitude' else .304)
@@ -405,10 +427,28 @@ def car(idx):
                 box('Integrated roof rail',(s*.58,H+.002,-.94),(.068,.035,1.42),'k',.012)
             if style=='atlas':
                 box('Recovery loop',(s*.49,f_y-.098,F+.043),(.135,.068,.08),'a',.016)
+        for sign in [-1,1]:
+            box('Rear reflector',(sign*.68,.527,B-.146),(.192,.045,.018),'r',.006)
+            box('Rear mud flap',(sign*w*.85,.314,-wb/2-.535),(.267,.264,.035),'t',.014)
+        box('Upper brake lamp',(0,H-.067,cab[1][0]-.035),(.44,.041,.05),'r',.008)
         if style in ('ridge','granite'):
             rad=.365 if style=='ridge' else .338
             p=(0,rh+.025,B-.095)
             ring_profile('Cargo door spare wheel cover',p,'z',[(-.135,rad*.88),(-.132,rad*.96),(-.096,rad),(+.081,rad),(.12,rad*.94),(.13,rad*.86),(.10,rad*.72),(-.096,rad*.73)],'t' if style=='ridge' else 'k',36)
+            if style=='ridge':
+                for j in range(38):
+                    a=tau*j/38
+                    for i in [-1,1]:
+                        def tread(t,r,z):
+                            return (r*cos(t),p[1]+r*sin(t),p[2]+z*i)
+                        extr('Chevron tread',[tread(a+dt,r,.005) for dt,r in [(0,rad-.006),(.099,rad-.006),(.099,rad+.017),(0,rad+.017)]],(-.016*sin(a)*i,.016*cos(a)*i,.097*i),'t')
+                cylinder('Spare wheel well',(0,p[1],p[2]-.173),'z',.236,.024,'i',36)
+                ring_profile('Spare bead',(0,p[1],p[2]-.193),'z',[(0,.243),(-.012,.229),(-.012,.216),(.021,.22)],'h')
+                for j in range(6):
+                    a=tau*j/6
+                    extr('Spare spoke',[(r*cos(a+d),p[1]+r*sin(a+d),p[2]-.199) for r,d in [(.063,-.28),(.22,-.12),(.22,.144),(.063,.29)]],(0,0,.023),'j')
+                    cylinder('Lug bolt',(.05*cos(a),p[1]+.05*sin(a),p[2]-.217),'z',.011,.013,'h',6)
+                cylinder('Locking hub',(0,p[1],p[2]-.2),'z',.072,.026,'k')
             cylinder('Spare wheel hub shield',(0,p[1],p[2]-.128),'z',rad*.75,.06,'p',36)
             cylinder('Spare hub central cap',(0,p[1],p[2]-.171),'z',.094,.028,'h',20)
         if style=='atlas':
