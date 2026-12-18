@@ -1,6 +1,7 @@
 import * as T from "three";
 import { car } from "./car.js";
 import { art, detailWheelModel, fleetModels } from "./assets.js";
+import { valleyScene } from "./valley-scene.js";
 import { environment } from "./world.js";
 import { roadVehicleProbe, vehicleStudio } from "./vehicle-materials.js";
 import { mix, clamp } from "./track.js";
@@ -125,6 +126,7 @@ export function camera() {
 }
 export function clearRace() {
   if (world) {
+    world.dispose?.();
     renderer.shadowMap.enabled = false;
     release(world.scene);
     world = null;
@@ -135,7 +137,9 @@ export function clearRace() {
 }
 export function grid(r, p) {
   clearRace();
-  world = environment(r.t, p.settings, r.options);
+  world = r.open
+    ? valleyScene(r, p.settings)
+    : environment(r.t, p.settings, r.options);
   lens.back = false;
   view = 0;
   renderer.shadowMap.enabled = p.settings.Shadows && p.settings.Quality > 1;
@@ -216,7 +220,8 @@ export function draw(dt, page, p, r, lights) {
     let a = angle + 0.095 * Math.sin(clock * 0.21),
       dist =
         (mobile ? 7.45 : Math.min(9.85, Math.max(6.85, 11.55 / cam.aspect))) *
-        Math.min(mobile ? 1.32 : 1.17, zoom);
+        Math.min(mobile ? 1.32 : 1.17, zoom) *
+        (vehicle?.root.userData.carId >= 26 ? 1.22 : 1);
     cam.fov = mobile
       ? Math.max(36, (2 * Math.atan(0.377 / cam.aspect) * 180) / Math.PI)
       : garage
@@ -307,6 +312,8 @@ export function draw(dt, page, p, r, lights) {
   if (view < 2) height += Math.max(0, me.spec.height - 1.3) * 0.92;
   else height = Math.max(height, me.spec.hood + 0.42);
   if (view === 2) dist = -me.spec.length * 0.295;
+  if (view < 2 && me.spec.length > 4.9)
+    dist += 1.4 * (me.spec.length - 4.9) + 0.52;
   if (orbit) {
     dist = 6;
     height = 2;
@@ -331,7 +338,7 @@ export function draw(dt, page, p, r, lights) {
         : lens.back
           ? Math.PI
           : lens.angle + clock * 0.27,
-      d = photo ? lens.zoom : 6.5;
+      d = photo ? lens.zoom : Math.max(6.5, me.spec.length * 1.38);
     target = t.world(me.s, me.x, me.spec.height * 0.54);
     goal = t.world(
       me.s - Math.cos(a) * d,
@@ -343,6 +350,7 @@ export function draw(dt, page, p, r, lights) {
     goal = t.world(Math.floor(me.s / 68) * 68 + 53, 8.8, 1.44);
     target = t.world(me.s, me.x, 0.74);
   }
+  if (r.open && view !== 3) r.shortenCamera(goal, target);
   let smooth = last ? 1 - Math.exp(-dt * p.settings.Camera * 0.12) : 1;
   // Smooth the look direction independently of forward motion and frame rate.
   if (last && dt) look.add(goal.clone().sub(cam.position));
@@ -397,7 +405,7 @@ export function draw(dt, page, p, r, lights) {
     prior = me.s;
   }
   if (!r.drifting) prior = me.s;
-  world.auto = world.update(cam, r, dt);
+  world.auto = world.update(cam, r, dt, models[0]);
   if (import.meta.env.DEV) {
     window.vxWildlifeCamera = {
       camera: cam,

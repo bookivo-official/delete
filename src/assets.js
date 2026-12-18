@@ -90,7 +90,13 @@ function request(name) {
 export function prepareVehicles(ids, quality = 3) {
   return Promise.all(vehicleFiles(ids, quality).map(request));
 }
-export async function prepare(id, progress, cars = [], quality = 3) {
+export async function prepare(
+  id,
+  progress,
+  cars = [],
+  quality = 3,
+  open = false,
+) {
   const list =
     id === undefined
       ? [...garage, ...vehicleFiles(cars, quality)]
@@ -100,6 +106,7 @@ export async function prepare(id, progress, cars = [], quality = 3) {
           "asphalt_02nor_gl.webp",
           ...vehicleFiles(cars, quality),
         ];
+  if (open) list.push("walkers.glb");
   if ([1, 2, 3, 5, 6].includes(id))
     list.push(
       "rock_07.glb",
@@ -124,7 +131,7 @@ export async function prepare(id, progress, cars = [], quality = 3) {
   if ([2, 6].includes(id)) list.push("vx_granite.webp");
   if ([2, 6].includes(id) && quality >= 2) list.push("vx_forest_detail.glb");
   if (id === 6) list.push("himalaya.webp");
-  if (id === 2 || id === 6)
+  if (!open && (id === 2 || id === 6))
     list.push(
       "vx_mountain_" +
         (id === 2 ? "alpine" : "himalaya") +

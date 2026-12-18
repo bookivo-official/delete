@@ -156,7 +156,10 @@ export function update(s, r, view) {
     gear = c.gear;
   }
   const rev = rpm / (c?.spec.redline || 7000),
-    level = c ? s.Engine * 0.01 * (c.shift ? 0.55 : c.brake ? 0.52 : 1) : 0;
+    level =
+      c && r.hp !== 0
+        ? s.Engine * 0.01 * (c.shift ? 0.55 : c.brake ? 0.52 : 1)
+        : 0;
   const high = /six|Hybrid|V10|V12/i.test(c?.spec.engine);
   set(gain, s.Sound * s.Master * 0.01);
   set(ui, s.Interface * 0.01);
@@ -229,4 +232,41 @@ export function update(s, r, view) {
     if (r?.drifting || (c?.brake && v > 10))
       tone(1000, 0.22, 680, bus, "triangle");
   }
+}
+
+// A short transient followed by filtered debris, routed through Effects.
+export function collision(type, strength) {
+  if (!ctx) return;
+  const blast = type === "blast",
+    wood = type === "tree";
+  const length = blast ? 1.75 : wood ? 0.58 : 0.34;
+  const samples = ctx.createBuffer(
+    1,
+    Math.floor(ctx.sampleRate * length),
+    ctx.sampleRate,
+  );
+  const data = samples.getChannelData(0);
+  let low = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / ctx.sampleRate;
+    low += (Math.random() * 2 - 1 - low) * (blast ? 0.044 : wood ? 0.18 : 0.46);
+    data[i] =
+      low *
+      Math.exp((-4 * t) / length) *
+      (blast ? 3.8 : 0.6 + strength) *
+      (wood ? 1 + 0.55 * Math.sin(55 * t) : 1);
+  }
+  const source = ctx.createBufferSource();
+  source.buffer = samples;
+  source.connect(bus);
+  source.start();
+  tone(
+    blast ? 115 : wood ? 194 : 132,
+    length,
+    blast ? 22 : 46,
+    bus,
+    "triangle",
+  );
+  if (type === "lamp" || type === "building" || type === "rock")
+    for (let f of [1380, 2130, 3050]) tone(f, 0.13, f * 0.72, bus);
 }

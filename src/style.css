@@ -1183,3 +1183,9 @@ main[data-page="Replay"] {
 .elite {color:#ffcf68;font:800 11px Inter,sans-serif;letter-spacing:.06em}
 .radar .elite-dot{fill:#ffd057;stroke:#45290b;stroke-width:.8}
 .grid-note{font-size:13px;color:#cbd5e2;line-height:1.4}
+.tuneHeavy,.repair{background:#123546;color:#84eaff;border:1px solid #348999;border-radius:7px;font-weight:800;padding:10px}
+.tuneHeavy{width:100%;margin:7px 0}
+.life{font:var(--display);display:block;font-size:clamp(22px,3vw,42px)}
+#position progress{display:block;width:clamp(90px,12vw,158px);height:8px;accent-color:#71ffcf}
+.valley{border-radius:14%;opacity:.9}
+#hud:has(.valley) #notice{font-size:clamp(16px,3.2vw,42px)}

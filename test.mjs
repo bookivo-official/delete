@@ -116,7 +116,7 @@ for (let i = 0; i < cars.length; i++) {
   assert(simulate(5) < dry);
 }
 assert.equal(speeds.size, cars.length - 1); // Apex intentionally shares SV spec.
-assert.equal(cars.length, 26);
+assert.equal(cars.length, 30);
 assert.equal(cars[25][10], 0);
 assert(defaults().owned.includes(25));
 const { name: oldName, ...oldSpec } = stats(8),
@@ -139,7 +139,7 @@ for (const version of [2, 3]) {
   global.localStorage = { getItem: () => JSON.stringify(source) };
   const next = load();
   assert.equal(next.version, 3);
-  assert.equal(next.styles.length, 26);
+  assert.equal(next.styles.length, 30);
   assert.equal(next.cash, 1842);
   assert.equal(next.car, source.car);
   assert(next.owned.includes(18) && next.owned.includes(25));
@@ -159,5 +159,5 @@ assert(resetLap.done);
 reward(profile, resetLap);
 assert(!profile.records[2]);
 console.log(
-  "8/25/26-slot migration, 26 launches, snow grip and invalid time checks passed",
+  "8/25/26-slot migration, 30 launches, snow grip and invalid time checks passed",
 );

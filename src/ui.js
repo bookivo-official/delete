@@ -1,8 +1,9 @@
+import { roads } from "./valley-drive.js";
 import { BLENDER_APEX_ID } from "./fleet.js";
 import { periods, forecasts } from "./climate.js";
-import { cars, modes, time, stats, paint, upgrades } from "./data.js";
+import { cars, presets, modes, time, stats, paint, upgrades } from "./data.js";
 import { names, track } from "./track.js";
-import { MAX_RIVALS } from "./race.js";
+import { MAX_RIVALS, drivers } from "./race.js";
 export const controls = {
   KeyW: "Accelerate",
   KeyS: "Brake",
@@ -54,7 +55,7 @@ export function menu(page, p, o, id, r, tab) {
   let s = p.settings,
     v = p.styles[id],
     car = cars[id],
-    a = stats(id, v.u),
+    a = stats(id, v.u, v.preset),
     own = p.owned.includes(id),
     t = track(o.Track),
     c = "",
@@ -67,10 +68,10 @@ export function menu(page, p, o, id, r, tab) {
     "back",
   );
   if (page === "Home")
-    c = `<section class="home"><small class="season">MOTORSPORT &nbsp; / &nbsp; SERIES 02</small><h1>VELOCITY<span>X</span></h1><div class="choices">${btn("Play", icon("play") + "Play" + "<i>❯❯</i>", "primary race")}${btn("Mode", icon("flag") + "<span><small>Game mode</small>" + modes[o.Mode] + "</span>" + icon("right"), "choice")}${btn("Tracks", icon("track") + "<span><small>Track</small>" + names[o.Track] + "</span>" + icon("right"), "choice")}</div></section><aside>${arrow("prev", "left")}<div><small>${car[1]} &nbsp; / &nbsp; ${String(id + 1).padStart(2, "0")}</small><h3>${car[0]}</h3></div>${arrow("next", "right")}</aside>`;
+    c = `<section class="home"><small class="season">MOTORSPORT &nbsp; / &nbsp; SERIES 02</small><h1>VELOCITY<span>X</span></h1><div class="choices">${btn("Play", icon("play") + "Play" + "<i>❯❯</i>", "primary race")}${btn("Mode", icon("flag") + "<span><small>Game mode</small>" + modes[o.Mode] + "</span>" + icon("right"), "choice")}${btn(o.Mode === 4 ? "Mode" : "Tracks", icon("track") + "<span><small>Track</small>" + (o.Mode === 4 ? "Pine Valley" : names[o.Track]) + "</span>" + icon("right"), "choice")}</div></section><aside>${arrow("prev", "left")}<div><small>${car[1]} &nbsp; / &nbsp; ${String(id + 1).padStart(2, "0")}</small><h3>${car[0]}</h3></div>${arrow("next", "right")}</aside>`;
   else if (page === "Garage") {
     let options = ["Rims", "Wheel color", "Stripes", "Underglow", "Spoiler"];
-    c = `<section class="garage panel">${opt("Category", classes, o.Category)}<label>Cars (${cars.length})<select data-k="Vehicle" aria-label="All cars">${cars.map(([name], i) => `<option value="${i}" ${id === i ? "selected" : ""}>${String(i + 1).padStart(2, "0")} · ${name}</option>`).join("")}</select></label><small>${id === BLENDER_APEX_ID ? "AVENTADOR-INSPIRED · FREE" : car[1] + " / " + String(id + 1).padStart(2, "0") + " OF " + cars.length}</small><div class="switch">${arrow("prev", "left")}<h2>${car[0]}</h2>${arrow("next", "right")}</div><div class="tabs">${["Specs", "Style", "Tune"].map((x, i) => btn("tab" + i, x, i === tab ? "active" : "")).join("")}</div><article>${
+    c = `<section class="garage panel">${opt("Category", classes, o.Category)}<label>Cars (${cars.length})<select data-k="Vehicle" aria-label="All cars">${cars.map(([name], i) => `<option value="${i}" ${id === i ? "selected" : ""}>${String(i + 1).padStart(2, "0")} · ${name}</option>`).join("")}</select></label><small>${id === BLENDER_APEX_ID ? "AVENTADOR-INSPIRED · FREE" : car[1] + " / " + String(id + 1).padStart(2, "0") + " OF " + cars.length}</small><div class="switch">${arrow("prev", "left")}<h2>${car[0]}</h2>${arrow("next", "right")}</div><div class="tabs">${["Specs", "Style", "Tune"].map((x, i) => btn("tab" + i, x, i === tab ? "active" : "")).join("")}</div>${id >= 26 ? btn("Preset", "Performance • " + presets[v.preset || 0] + "   ↻", "tuneHeavy") : ""}<article>${
       tab === 0
         ? [
             ["Top speed", Math.round(a.max * 3.6) + " km/h"],
@@ -119,7 +120,7 @@ export function menu(page, p, o, id, r, tab) {
   } else if (page === "Paused" || page === "Results") {
     let end = page === "Results",
       m = r.mode;
-    return `<div class="veil"><section class="panel ${end ? "wide" : ""}"><small>${names[r.track]} / ${modes[m]}</small><h2>${!end ? "Paused" : m === 0 ? "Position " + r.pos + " / " + r.all.length : m === 1 ? (r.invalid ? "Invalid lap" : ["Gold", "Silver", "Bronze", "Finished"][r.medal]) : number(r.score) + " PTS"}</h2>${
+    return `<div class="veil"><section class="panel ${end ? "wide" : ""}"><small>${r.open ? "Pine Valley" : names[r.track]} / ${modes[m]}</small><h2>${!end ? "Paused" : m === 0 ? "Position " + r.pos + " / " + r.all.length : m === 1 ? (r.invalid ? "Invalid lap" : ["Gold", "Silver", "Bronze", "Finished"][r.medal]) : number(r.score) + " PTS"}</h2>${
       end
         ? `<div class="columns"><div>${row("Finish", time(r.clock)) + row("Best lap", time(r.best)) + row("Avg / peak km/h", Math.round(((r.laps * r.t.len) / r.clock) * 3.6) + " / " + r.peak) + row("Passes / hits", r.passes + " / " + r.hits) + row("Drift points", r.score)}</div><div>${
             m === 0
@@ -166,7 +167,7 @@ export function menu(page, p, o, id, r, tab) {
               .map((m, i) =>
                 btn(
                   "mode" + i,
-                  icon(["flag", "track", "car", "track"][i]) +
+                  icon(["flag", "track", "car", "track", "track"][i]) +
                     "<span>" +
                     m +
                     "<small>" +
@@ -175,6 +176,7 @@ export function menu(page, p, o, id, r, tab) {
                       "Beat the clock",
                       "Chain slides • 5,000 pts",
                       "Cruise without a timer",
+                      "Explore Pine Valley • damage on",
                     ][i] +
                     "</small></span>",
                   o.Mode === i ? "choice selected" : "choice",
@@ -194,7 +196,8 @@ export function menu(page, p, o, id, r, tab) {
                   o.Rivals,
                 ) +
                 opt("Class", ["Mixed grid", "Same class"], o.Class) +
-                '<p class="grid-note"><b class="elite">ELITE</b> Gold markers show the fully upgraded front runners. Up to four start at the front.</p>'
+                btn("Elite tuning", "Elite performance   ›", "tuneHeavy") +
+                '<p class="grid-note"><b class="elite">ELITE</b> Gold markers show Elite rivals. Choose their upgrades individually. Up to four start at the front.</p>'
               : o.Mode === 1
                 ? t.targets
                     .map((v, i) =>
@@ -229,8 +232,10 @@ export function menu(page, p, o, id, r, tab) {
               )
               .join("");
       c +=
-        opt("Time", periods, o.Time) +
-        opt("Weather", forecasts, o.Weather) +
+        (page === "Mode" && o.Mode === 4
+          ? "<p>Explore Pine Valley. Take any road or head into Wildwood beyond town. Repair or press R to return to town with full health.</p>"
+          : opt("Time", periods, o.Time) +
+            opt("Weather", forecasts, o.Weather)) +
         btn("Home", "Confirm", "primary");
     }
     if (page === "Career")
@@ -316,6 +321,17 @@ export function menu(page, p, o, id, r, tab) {
         btn("Limit", s.Limit + " FPS") +
         btn("Full", "Fullscreen") +
         btn("Reset", "Reset progress");
+    if (page === "Elite tuning") {
+      c =
+        "<p>Set the six upgrades for each Elite driver. Their driving skill follows the race difficulty.</p>" +
+        drivers
+          .slice(0, 4)
+          .map((name) =>
+            opt(name, ["Max upgrades", "Level 2", "Level 1", "Stock"], o[name]),
+          )
+          .join("") +
+        btn("Mode", "Apply", "primary");
+    }
     if (page === "Controls")
       c =
         Object.entries(controls)
@@ -345,6 +361,7 @@ export function menu(page, p, o, id, r, tab) {
           ["Lights / sound", "L / M"],
           ["Photo / look back", "P / hold B"],
           ["Pause", "Esc"],
+          ["Open World • repair", "R"],
         ]
           .map((x) => row(...x))
           .join("") +
@@ -356,8 +373,11 @@ export function menu(page, p, o, id, r, tab) {
 function escapeName(n) {
   return n.replace(/[^a-zA-Z0-9 _-]/g, "");
 }
+function valleyMap() {
+  return `<svg class="map valley" viewBox="-480 -480 960 960"><rect x="-480" y="-480" width="960" height="960" fill="#153634"/><rect x="-180" y="-140" width="360" height="280" fill="#344856"/>${roads.map((v) => `<path d="M${v} -480V480M-480 ${v}H480" stroke="#abc9c3" stroke-width="12"/>`).join("")}<path id="marker" d="M0 -45L29 32 0 19 -29 32Z" fill="#00eaff" stroke="#05141f" stroke-width="8"/></svg>`;
+}
 export function hud(r, p) {
-  return `<div id="hud" class="${p.settings.Touch ? "touch" : ""}"><div id="cockpit"><div class="wheel"><b>VX</b></div></div><div class="streaks"></div><div id="position"></div><div id="timer"></div><div class="tools">${btn("Cam", icon("camera"), "square", "Camera") + btn("Paused", icon("pause"), "square", "Pause")}</div><div class="radar">${map(r.t)}</div><div id="speed"></div><div id="notice"></div><div class="pad">${["KeyA", "KeyD", "Space", "ShiftLeft", "KeyS", "KeyW"].map((x, i) => '<button data-key="' + x + '">' + ["◀", "▶", "Drift", "N₂O", "▼", "▲"][i] + "</button>").join("")}</div></div>`;
+  return `<div id="hud" class="${p.settings.Touch ? "touch" : ""}"><div id="cockpit"><div class="wheel"><b>VX</b></div></div><div class="streaks"></div><div id="position"></div><div id="timer"></div><div class="tools">${r.open ? btn("Repair", "Repair", "repair") : ""}${btn("Cam", icon("camera"), "square", "Camera") + btn("Paused", icon("pause"), "square", "Pause")}</div><div class="radar">${r.open ? valleyMap() : map(r.t)}</div><div id="speed"></div><div id="notice"></div><div class="pad">${["KeyA", "KeyD", "Space", "ShiftLeft", "KeyS", "KeyW"].map((x, i) => '<button data-key="' + x + '">' + ["◀", "▶", "Drift", "N₂O", "▼", "▲"][i] + "</button>").join("")}</div></div>`;
 }
 export function display(r, p, view = 0) {
   let hud = document.querySelector("#hud");
@@ -374,13 +394,15 @@ export function display(r, p, view = 0) {
   };
   set(
     "position",
-    m === 3
-      ? "<small>Free drive</small><h3>" + names[r.track] + "</h3>"
-      : `<small>${modes[m]}</small><h3>${m === 0 ? "P" + r.pos + " / " + r.all.length : m === 1 ? "Sector " + Math.min(3, me.cp + 1) : number(Math.floor(r.score + r.bank)) + " PTS"}</h3>${m === 0 ? "LAP " + r.lap + " / " + r.laps : m === 1 ? "GOLD " + time(r.t.targets[0]) : "GOAL 5,000 • " + Math.round(Math.abs(me.slide) * 57.3) + "° • " + r.combo.toFixed(1) + "s"}`,
+    r.open
+      ? `<small>${r.zone}</small><strong class="life" style="color:${r.hp <= 10 ? "#ff643f" : "#82ffce"}">${r.hp}%</strong><progress max="100" value="${r.hp}"></progress>`
+      : m === 3
+        ? "<small>Free drive</small><h3>" + names[r.track] + "</h3>"
+        : `<small>${modes[m]}</small><h3>${m === 0 ? "P" + r.pos + " / " + r.all.length : m === 1 ? "Sector " + Math.min(3, me.cp + 1) : number(Math.floor(r.score + r.bank)) + " PTS"}</h3>${m === 0 ? "LAP " + r.lap + " / " + r.laps : m === 1 ? "GOLD " + time(r.t.targets[0]) : "GOAL 5,000 • " + Math.round(Math.abs(me.slide) * 57.3) + "° • " + r.combo.toFixed(1) + "s"}`,
   );
   set(
     "timer",
-    m === 3
+    m >= 3
       ? ""
       : r.invalid
         ? "INVALID"
@@ -399,28 +421,45 @@ export function display(r, p, view = 0) {
   );
   set(
     "notice",
-    s < 0
-      ? Math.ceil(-s)
-      : s < 0.72
-        ? "GO!"
-        : me.v < -1
-          ? "Wrong way"
-          : r.drifting
-            ? [
-                "Nice drift",
-                "Great drift",
-                "Perfect drift",
-                "Drift master",
-                "Drift master",
-              ][r.mult - 1] +
-              " ×" +
-              r.mult +
-              " +" +
-              Math.floor(r.bank)
-            : r.ttl > 0
-              ? r.notice
-              : "",
+    r.open
+      ? !r.hp
+        ? "Wrecked • Repair"
+        : r.burn
+          ? "Engine fire"
+          : r.ttl > 0
+            ? r.notice
+            : ""
+      : s < 0
+        ? Math.ceil(-s)
+        : s < 0.72
+          ? "GO!"
+          : me.v < -1
+            ? "Wrong way"
+            : r.drifting
+              ? [
+                  "Nice drift",
+                  "Great drift",
+                  "Perfect drift",
+                  "Drift master",
+                  "Drift master",
+                ][r.mult - 1] +
+                " ×" +
+                r.mult +
+                " +" +
+                Math.floor(r.bank)
+              : r.ttl > 0
+                ? r.notice
+                : "",
   );
+  if (r.open) {
+    document
+      .querySelector("#marker")
+      .setAttribute(
+        "transform",
+        `translate(${-r.X} ${-r.Z}) rotate(${(-r.heading * 180) / Math.PI})`,
+      );
+    return;
+  }
   let svg = document.querySelector(".radar svg");
   r.all.forEach((car, i) => {
     let point = svg.children[i + 1],

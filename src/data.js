@@ -27,11 +27,19 @@ export const cars = [
   ["Havoc RT", "Muscle", 319, 14.8, 0.9, 2010, 20, 0.92, 5.2, 1.3, 3600],
 ];
 cars[BLENDER_APEX_ID] = ["Solstice Apex", ...cars[8].slice(1)];
+cars.push(
+  ["Bastion V8", "Heavy", 259, 12.6, 0.95, 2620, 22, 1.12, 5.4, 0.92, 0],
+  ["Hammerline R", "Heavy", 278, 13.3, 0.87, 2850, 20, 1.06, 6, 0.96, 0],
+  ["Caldera RS", "Heavy", 313, 16.4, 1.08, 2330, 25, 1.1, 5.1, 1.04, 0],
+  ["Voltage HX", "Heavy", 286, 17.55, 0.91, 3240, 24, 1.13, 4.9, 0.87, 0],
+);
+export const presets = ["Road", "Sport", "Trail"];
 export const modes = [
     "Circuit",
     "Time Attack",
     "Drift Challenge",
     "Free Drive",
+    "Open World",
   ],
   upgrades = [
     "Engine",
@@ -60,9 +68,21 @@ export const modes = [
     "#101117",
     "#164634",
   ];
-export function stats(id, u = []) {
+export function stats(id, u = [], preset = 0) {
   let [name, type, max, a, h, m, b, g, n, d] = cars[id],
     [e = 0, t = 0, r = 0, w = 0, s = 0, f = 0] = u;
+  if (id >= 26 && preset === 1) {
+    max += 20;
+    a += 2.5;
+    h += 0.07;
+    b += 2;
+  }
+  if (id >= 26 && preset === 2) {
+    max -= 16;
+    g += 0.14;
+    b += 3;
+    h += 0.04;
+  }
   return {
     ...mechanics(id),
     name,
@@ -82,7 +102,7 @@ export function defaults() {
     version: 3,
     name: "Racer",
     car: 8,
-    owned: [0, 8, 11, 17, BLENDER_APEX_ID],
+    owned: [0, 8, 11, 17, BLENDER_APEX_ID, 26, 27, 28, 29],
     cash: 1500,
     xp: 0,
     styles: cars.map((_, i) => ({
@@ -141,7 +161,8 @@ export function load() {
       Number.isFinite(s.cash) &&
       Number.isFinite(s.xp) &&
       Array.isArray(s.styles) &&
-      s.styles.length === [0, 8, 25, cars.length][s.version] &&
+      (s.styles.length === [0, 8, 25, cars.length][s.version] ||
+        (s.version === 3 && s.styles.length === 26)) &&
       s.styles.every(
         (v) =>
           paint[v?.paint] &&

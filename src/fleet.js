@@ -405,8 +405,74 @@ export const fleet = [
   ],
 ];
 fleet[BLENDER_APEX_ID] = [...fleet[SOLSTICE_LIMITS_ID]];
+fleet.push(
+  [
+    3.25,
+    5.28,
+    2.22,
+    2.02,
+    1.32,
+    -2.45,
+    1.12,
+    0.46,
+    "V8",
+    "AWD",
+    950,
+    6700,
+    16,
+    "utility",
+  ],
+  [
+    3.68,
+    5.92,
+    2.28,
+    2.08,
+    1.38,
+    -1.32,
+    1.22,
+    0.49,
+    "V8",
+    "AWD",
+    1080,
+    7100,
+    2,
+    "utility",
+  ],
+  [
+    3.09,
+    5.17,
+    2.13,
+    1.76,
+    1.13,
+    -2.34,
+    1.36,
+    0.42,
+    "Hybrid",
+    "AWD",
+    994,
+    7900,
+    1,
+    "utility",
+  ],
+  [
+    3.4,
+    5.46,
+    2.31,
+    1.95,
+    1.32,
+    -2.48,
+    1.49,
+    0.48,
+    "Hybrid",
+    "AWD",
+    1220,
+    7600,
+    12,
+    "utility",
+  ],
+);
 export const formula = (i) => i >= 11 && i <= 13;
-export const tall = (i) => i === 3 || (i >= 17 && i <= 20);
+export const tall = (i) => i >= 26 || i === 3 || (i >= 17 && i <= 20);
 export function mechanics(i) {
   if (i === BLENDER_APEX_ID) i = SOLSTICE_LIMITS_ID;
   let [

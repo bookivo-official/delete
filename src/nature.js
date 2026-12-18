@@ -233,7 +233,7 @@ export function blenderTree(i, low) {
   return [geo, new T.MeshLambertMaterial({ vertexColors: true })];
 }
 // Parts are normalized together to keep the textured canopy on its trunk.
-function blenderDetailedTree(kind) {
+export function blenderDetailedTree(kind) {
   const source = art.vx_forest_detail?.getObjectByName("Tree_" + kind);
   if (!source) return null;
   const parts = [],

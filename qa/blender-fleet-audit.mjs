@@ -58,7 +58,7 @@ const decode = async (name) => {
   };
 };
 
-for (let i = 0; i < 26; i++) {
+for (let i = 0; i < 30; i++) {
   const file = i === 25 ? "solstice_blender.glb" : "vx_car_" + pad(i) + ".glb";
   const q = await decode(file);
   const [wb, l, w, h] = fleet[i];
@@ -120,7 +120,7 @@ for (const name of [
   console.log(name, q.tris + " tris", q.bytes + " bytes");
 }
 console.log(
-  "PASS: all 26 authored Blender bodies + wheel sets; compressed source assets",
+  "PASS: all 30 authored Blender bodies + wheel sets; compressed source assets",
   bytes,
   "bytes.",
 );

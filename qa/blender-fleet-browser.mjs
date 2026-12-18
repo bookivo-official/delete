@@ -63,7 +63,7 @@ try {
   await p.goto(url);
   await action("Garage");
   const select = p.locator("[data-k=Vehicle]");
-  assert.equal(await select.locator("option").count(), 26);
+  assert.equal(await select.locator("option").count(), 30);
   assert.equal(
     [...fetched].filter((n) => /^vx_car_/.test(n)).length,
     1,
@@ -75,7 +75,7 @@ try {
           { length: +process.env.VX_COUNT },
           (_, i) => i + +process.env.VX_FIRST,
         )
-      : Array.from({ length: 26 }, (_, i) => i);
+      : Array.from({ length: 30 }, (_, i) => i);
   for (const id of ids) {
     await select.selectOption(id + "");
     await p.waitForFunction(garageReady, {}, { polling: 40, timeout: 30000 });
@@ -93,7 +93,7 @@ try {
       "Blender body and four wheels",
     );
   }
-  if (ids.length === 26) {
+  if (ids.length === 30) {
     await action("Home");
     for (const q of [3, 0]) {
       await action("Settings");

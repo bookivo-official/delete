@@ -46,15 +46,15 @@ function startingGrid(profile, options, count, trackId) {
     const id = elite ? leaders[i] : field[(profile.car + i - 4) % field.length];
     const car = racer(
       id,
-      elite ? works : [],
+      elite ? works.map((level) => level - (options[drivers[i]] || 0)) : [],
       8 * Math.ceil((count - i) / 2),
       i % 2 ? 2.5 : -2.5,
     );
     return Object.assign(car, { elite, driver: drivers[i] });
   });
 }
-function racer(id, u, s, x) {
-  let spec = stats(id, u);
+function racer(id, u, s, x, preset) {
+  let spec = stats(id, u, preset);
   return {
     id,
     spec,
@@ -95,6 +95,7 @@ export class Race {
       profile.styles[profile.car].u,
       0,
       mode ? 0 : 2.5,
+      profile.styles[profile.car].preset,
     );
     this.trace = [];
     this.ghost =

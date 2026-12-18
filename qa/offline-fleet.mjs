@@ -40,7 +40,7 @@ try {
   });
   await page.goto(entry);
   await act("Garage");
-  assert.equal(await page.locator("[data-k=Vehicle] option").count(), 26);
+  assert.equal(await page.locator("[data-k=Vehicle] option").count(), 30);
   await page.locator("[data-k=Vehicle]").selectOption("18");
   await act("Test");
   await page.locator("#hud").waitFor({ state: "attached", timeout: 45000 });
@@ -50,7 +50,7 @@ try {
   const speed = await page.locator("#speed").innerText();
   assert.ok(Number(speed.match(/(\d+)\s*KM/i)?.[1]) > 0);
   assert.deepEqual(errors, []);
-  console.log("Live network disabled: all 26 in menu; Blender Ridge 4X test-drive", speed);
+  console.log("Live network disabled: all 30 in menu; Blender Ridge 4X test-drive", speed);
 } finally {
   await browser.close();
 }

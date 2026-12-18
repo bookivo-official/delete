@@ -24,6 +24,7 @@ import {
   resetOrbit,
 } from "./render.js";
 import { track, clamp } from "./track.js";
+import { ValleyDrive } from "./valley-drive.js";
 import { Race, MAX_RIVALS } from "./race.js";
 import * as audio from "./audio.js";
 let binding;
@@ -38,6 +39,10 @@ let p = load(),
     Difficulty: 1,
     Laps: 1,
     Rivals: MAX_RIVALS - 1,
+    Mika: 0,
+    Jett: 0,
+    Sora: 0,
+    Rafa: 0,
   },
   id = p.car,
   r,
@@ -49,20 +54,20 @@ let p = load(),
   intro = document.querySelector("#intro"),
   delay;
 let busy = false;
-async function loading(trackId, build, vehicles = [id]) {
+async function loading(trackId, build, vehicles = [id], open = false) {
   busy = true;
   document.body.append(intro);
   intro.innerHTML =
     '<strong>VELOCITY <i>X</i></strong><h3></h3><progress max="1"></progress><small></small><p>Release nitro to recharge. Press C to change camera.</p>';
   intro.querySelector("h3").textContent =
-    cars[id][0] + " / " + (names[trackId] || "Studio");
+    cars[id][0] + " / " + (open ? "Pine Valley" : names[trackId] || "Studio");
   function progress(n, label) {
     intro.querySelector("progress").value = n;
     intro.querySelector("small").textContent =
       Math.round(n * 100) + "% • " + label;
   }
   try {
-    await prepare(trackId, progress, vehicles, p.settings.Quality);
+    await prepare(trackId, progress, vehicles, p.settings.Quality, open);
     build();
     progress(1, "Ready");
     intro.remove();
@@ -163,6 +168,12 @@ function action(a) {
   audio.init(p.settings);
   audio.tone();
   let style = p.styles[id];
+  if (a === "Preset" && id >= 26) {
+    style.preset = ((style.preset || 0) + 1) % 3;
+    save(p);
+    render();
+    return;
+  }
   if (a.startsWith("bind")) {
     binding = a.slice(4);
     document.querySelector('[data-a="' + a + '"]').textContent = "Press a key";
@@ -182,18 +193,21 @@ function action(a) {
       p.car = id;
       save(p);
     }
-    let event = new Race(
-      track(o.Track),
-      test ? 3 : o.Mode,
-      o.Laps + 1,
-      o.Difficulty,
-      o.Rivals + 1,
-      { ...p, car: id },
-      { ...o },
-    );
+    let event =
+      !test && o.Mode === 4
+        ? new ValleyDrive({ ...p, car: id }, o)
+        : new Race(
+            track(o.Track),
+            test ? 3 : o.Mode,
+            o.Laps + 1,
+            o.Difficulty,
+            o.Rivals + 1,
+            { ...p, car: id },
+            { ...o },
+          );
     event.test = test;
     return loading(
-      o.Track,
+      event.track,
       () => {
         r = event;
         replay = new Replay();
@@ -202,9 +216,15 @@ function action(a) {
         go("Race");
       },
       event.all.map((entry) => entry.id),
+      event.open,
     );
   }
   if (a === "Resume") return go("Race");
+  if (a === "Repair" && r?.open) {
+    r.reset();
+    display(r, p, perspective());
+    return;
+  }
   if (a === "Cam") {
     r.say(camera());
     return;
@@ -480,7 +500,7 @@ function update(dt, cmd) {
   while (dt > 1e-8 && !r.done) {
     let h = Math.min(dt, 1 / 120);
     r.step(h, cmd);
-    replay.record(r);
+    if (!r.open) replay.record(r);
     dt -= h;
   }
   if (!wasBoost && r.me.boost) {
@@ -494,7 +514,11 @@ function update(dt, cmd) {
       })
       ?.catch(() => {});
   }
-  if (r.hits > hit) audio.tone(130, 0.22, 26, undefined, "sawtooth");
+  if (r.open && r.sound) {
+    audio.collision(r.sound, r.impact);
+    r.sound = null;
+  }
+  if (!r.open && r.hits > hit) audio.tone(130, 0.22, 26, undefined, "sawtooth");
   if (count > Math.ceil(-r.clock) && count > 0)
     audio.tone(count === 1 ? 940 : 510, 0.28);
   if (cp !== r.me.cp && r.mode === 1 && p.records[r.track]) {
