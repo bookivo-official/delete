@@ -5,18 +5,18 @@ import * as T from "three";
 export function finishCoat(material, original, style, detail, apex = false) {
   const matte = style.paint === 14;
   material.side = T.DoubleSide;
-  material.metalness = matte ? 0.12 : 0.49;
-  material.roughness = matte ? 0.6 : apex ? 0.235 : 0.212;
-  material.envMapIntensity = matte ? 0.64 : apex ? 0.96 : 1.03;
+  material.metalness = matte ? 0.12 : 0.56;
+  material.roughness = matte ? 0.6 : apex ? 0.185 : 0.165;
+  material.envMapIntensity = matte ? 0.64 : apex ? 1.12 : 1.18;
   if (!material.isMeshPhysicalMaterial) return;
   material.ior = 1.47;
   material.specularIntensity = matte ? 0.36 : apex ? 0.77 : 0.84;
-  material.clearcoat = matte ? 0.12 : apex ? 0.77 : 0.94;
-  material.clearcoatRoughness = matte ? 0.37 : apex ? 0.144 : 0.122;
+  material.clearcoat = matte ? 0.12 : apex ? 0.9 : 1;
+  material.clearcoatRoughness = matte ? 0.37 : apex ? 0.095 : 0.075;
   if (matte || !original) return;
   // Sparse, anti-aliased metallic flakes. Changes roughness, not paint colour;
   // uses no extra textures and fades away at distance.
-  material.customProgramCacheKey = () => "fleet-coat-micrograin-2";
+  material.customProgramCacheKey = () => "fleet-coat-micrograin-4";
   material.onBeforeCompile = (shader) => {
     shader.vertexShader =
       "varying vec3 vxCoatPos;\n" +
@@ -35,7 +35,7 @@ export function finishCoat(material, original, style, detail, apex = false) {
         // independently of the clearcoat and environment reflections.
         float heightFactor = smoothstep(.09,.93,vxCoatPos.y);
         float grazing = pow(max(0.,1.-abs(dot(normalize(vNormal),normalize(vViewPosition)))),2.);
-        diffuseColor.rgb *= mix(.36,.94,heightFactor) * (1.-.28*grazing);
+        diffuseColor.rgb *= mix(.53,1.0,heightFactor) * (1.-.16*grazing);
       `,
         )
         .replace(
@@ -45,7 +45,8 @@ export function finishCoat(material, original, style, detail, apex = false) {
       vec3 vxCell = floor(vxGrain);
       float vxDot = fract(sin(dot(vxCell,vec3(13.77,53.37,91.31))) * 43892.51);
       float vxStable = 1.0 - smoothstep(0.45, 1.45, length(fwidth(vxGrain)));
-      roughnessFactor = clamp(roughnessFactor + (vxDot - .50) * .07 * vxStable,.18,.9);`,
+      float vxOrange = sin(vxCoatPos.x*310.0+sin(vxCoatPos.z*173.0))*sin(vxCoatPos.y*290.0+vxCoatPos.z*201.0);
+      roughnessFactor = clamp(roughnessFactor + ((vxDot - .50) * .12 + vxOrange*.025) * vxStable,.10,.9);`,
         );
   };
 }
@@ -93,7 +94,7 @@ export function surfaceFinish(m, n) {
     m.envMapIntensity = 0.82;
   } else if (/alloy|^wheelrim|rim_|mirror_silver|exhaust.*ti/.test(n)) {
     m.metalness = Math.max(m.metalness, 0.68);
-    m.roughness = /matte|powder/.test(n) ? 0.455 : 0.32;
+    m.roughness = /matte|powder/.test(n) ? 0.455 : 0.24;
     if (n.includes("smoked_titanium")) {
       m.color.setHex(0x343d4b);
       m.metalness = 0.86;
@@ -124,14 +125,14 @@ export function surfaceFinish(m, n) {
         float fade=1.-smoothstep(.32,1.3,max(pixel.x,pixel.y));
         float warp=mod(floor(tow.x)+floor(tow.y),4.)<2.?tow.x:tow.y;
         float fibre=cos(6.283185*warp)*fade;
-        roughnessFactor+=.095*fibre;
-        diffuseColor.rgb*=1.+.24*fibre;`,
+        roughnessFactor+=.14*fibre;
+        diffuseColor.rgb*=1.+.30*fibre;`,
           );
       };
     }
   } else if (/lens/.test(n)) {
-    m.roughness = 0.21;
-    m.envMapIntensity = 1.03;
+    m.roughness = 0.13;
+    m.envMapIntensity = 1.18;
   }
   return m;
 }
@@ -176,7 +177,7 @@ export function vehicleStudio(hdr) {
     map.needsUpdate = true;
     scene.environment = map;
   } else if (hdr) scene.environment = hdr;
-  scene.environmentIntensity = 0.72;
+  scene.environmentIntensity = 0.84;
   scene.environmentRotation.y = -0.32;
   scene.add(new T.HemisphereLight(0xe8f0ff, 0x47495a, 0.61));
   const lights = [
