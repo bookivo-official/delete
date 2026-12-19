@@ -1179,13 +1179,289 @@ main[data-page="Replay"] {
   padding: 8px;
 }
 
-.garage select[data-k="Vehicle"] {max-width: 73%; width:auto;}
-.elite {color:#ffcf68;font:800 11px Inter,sans-serif;letter-spacing:.06em}
-.radar .elite-dot{fill:#ffd057;stroke:#45290b;stroke-width:.8}
-.grid-note{font-size:13px;color:#cbd5e2;line-height:1.4}
-.tuneHeavy,.repair{background:#123546;color:#84eaff;border:1px solid #348999;border-radius:7px;font-weight:800;padding:10px}
-.tuneHeavy{width:100%;margin:7px 0}
-.life{font:var(--display);display:block;font-size:clamp(22px,3vw,42px)}
-#position progress{display:block;width:clamp(90px,12vw,158px);height:8px;accent-color:#71ffcf}
-.valley{border-radius:14%;opacity:.9}
-#hud:has(.valley) #notice{font-size:clamp(16px,3.2vw,42px)}
+.garage select[data-k="Vehicle"] {
+  max-width: 73%;
+  width: auto;
+}
+.elite {
+  color: #ffcf68;
+  font:
+    800 11px Inter,
+    sans-serif;
+  letter-spacing: 0.06em;
+}
+.radar .elite-dot {
+  fill: #ffd057;
+  stroke: #45290b;
+  stroke-width: 0.8;
+}
+.grid-note {
+  font-size: 13px;
+  color: #cbd5e2;
+  line-height: 1.4;
+}
+.tuneHeavy,
+.repair {
+  background: #123546;
+  color: #84eaff;
+  border: 1px solid #348999;
+  border-radius: 7px;
+  font-weight: 800;
+  padding: 10px;
+}
+.tuneHeavy {
+  width: 100%;
+  margin: 7px 0;
+}
+.life {
+  font: var(--display);
+  display: block;
+  font-size: clamp(22px, 3vw, 42px);
+}
+#position progress {
+  display: block;
+  width: clamp(90px, 12vw, 158px);
+  height: 8px;
+  accent-color: #71ffcf;
+}
+.valley {
+  border-radius: 14%;
+  opacity: 0.9;
+}
+#hud:has(.valley) #notice {
+  font-size: clamp(16px, 3.2vw, 42px);
+}
+
+header {
+  padding-right: max(70px, var(--pad));
+}
+.tools {
+  right: max(65px, 5%);
+}
+#vx-music {
+  position: fixed;
+  z-index: 9;
+  right: 12px;
+  top: 10px;
+  background: #061322f5;
+  border: 1px solid #89e6fa52;
+  border-radius: 22px;
+  box-shadow: 0 6px 26px #0006;
+  pointer-events: auto;
+  color: #e3faff;
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  font:
+    600 12px Inter,
+    sans-serif;
+}
+#vx-music summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  height: 42px;
+  padding: 0 10px;
+  letter-spacing: 2px;
+  list-style: none;
+}
+#vx-music summary::-webkit-details-marker {
+  display: none;
+}
+#vx-music:not([open]) summary > span {
+  display: none;
+}
+#vx-music.playing summary svg,
+#vx-music a,
+.vx-track {
+  color: var(--cyan);
+}
+.vx-track {
+  margin-left: auto;
+}
+#vx-music[open] {
+  width: min(360px, 100vw - 24px);
+  padding: 4px 10px 12px;
+  border-radius: 14px;
+}
+#vx-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: black;
+  border-radius: 8px;
+}
+.vx-controls {
+  display: flex;
+  justify-content: space-evenly;
+  margin: 10px 0;
+}
+.vx-controls button {
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+#vx-play,
+.vx-controls [aria-pressed="true"] {
+  background: var(--cyan);
+  color: #07131a;
+}
+#vx-play svg {
+  fill: currentColor;
+}
+#vx-status {
+  float: left;
+  margin: 0 6px;
+  color: #cbdae5;
+}
+#vx-direct {
+  float: right;
+  margin-right: 6px;
+  text-decoration: none;
+}
+.avoid #notice {
+  font-size: clamp(16px, 2.2vw, 32px);
+  background: #15130ddd;
+  color: #ffd36d;
+  padding: 9px 14px;
+  border-radius: 8px;
+  top: 20%;
+}
+
+#rocket {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  background:
+    radial-gradient(
+      circle at center,
+      #092737 61%,
+      #061220 62% 64%,
+      transparent 65%
+    ),
+    conic-gradient(var(--cyan) var(--charge, 100%), #536a77 0);
+  box-shadow: 0 3px 14px #030c16a6;
+  border: 0;
+  border-radius: 50%;
+  color: #dbfaff;
+}
+#rocket svg {
+  pointer-events: none;
+  width: 26px;
+  height: 26px;
+}
+#rocket.held,
+.boost #rocket,
+.pad .held {
+  color: #fff;
+  background: linear-gradient(135deg, #029cff, #00cbc5);
+  box-shadow: 0 0 22px #00dcff9c;
+}
+#position {
+  left: calc(max(12px, env(safe-area-inset-left)) + 68px);
+  top: max(10px, env(safe-area-inset-top));
+}
+#vx-music {
+  right: max(12px, env(safe-area-inset-right));
+  top: max(10px, env(safe-area-inset-top));
+}
+.tools {
+  right: calc(max(12px, env(safe-area-inset-right)) + 52px);
+  top: max(10px, env(safe-area-inset-top));
+}
+#hud button,
+.pad {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+.touch .pad {
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(2%, env(safe-area-inset-left));
+  right: max(2%, env(safe-area-inset-right));
+  gap: 1.4vw;
+}
+.touch .pad button {
+  width: min(14.5vw, 94px);
+  height: clamp(48px, 11vh, 68px);
+  border-radius: 14px;
+  border: 1px solid #a6deff80;
+}
+.touch .pad button:last-child {
+  background: #065065c9;
+  color: #83fcff;
+}
+.touch .pad button.held {
+  background: #00a7c6;
+  color: white;
+}
+.touch #speed,
+.touch .radar {
+  bottom: calc(
+    max(10px, env(safe-area-inset-bottom)) + clamp(48px, 11vh, 68px) + 10px
+  );
+}
+@media (max-width: 610px) {
+  #rocket {
+    width: 48px;
+    height: 48px;
+  }
+  #position {
+    left: 68px;
+    max-width: calc(100vw - 214px);
+  }
+  #position h3 {
+    font-size: clamp(16px, 5vw, 24px);
+  }
+  #position small {
+    font-size: 9px;
+    letter-spacing: 0.6px;
+  }
+  #hud .tools button {
+    width: 39px;
+    height: 42px;
+  }
+  #hud .tools .repair {
+    position: absolute;
+    right: -48px;
+    top: 52px;
+    width: auto;
+    height: 38px;
+    font-size: 10px;
+  }
+  #timer {
+    top: calc(max(10px, env(safe-area-inset-top)) + 81px);
+  }
+  .avoid #notice {
+    width: max-content;
+    max-width: 92vw;
+  }
+  .touch .pad button {
+    letter-spacing: 0;
+    font-size: clamp(10px, 3vw, 13px);
+  }
+}
+@media (max-height: 500px) {
+  .touch .radar .map {
+    width: 72px;
+    height: 72px;
+  }
+  .touch #speed {
+    min-width: 104px;
+    font-size: 28px;
+    padding: 4px 8px;
+  }
+  .touch #speed small {
+    font-size: 9px;
+  }
+  #hud #position h3 {
+    font-size: 19px;
+  }
+  #hud #timer {
+    font-size: 18px;
+  }
+}

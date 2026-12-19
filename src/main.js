@@ -54,7 +54,13 @@ let p = load(),
   intro = document.querySelector("#intro"),
   delay;
 let busy = false;
-async function loading(trackId, build, vehicles = [id], open = false) {
+async function loading(
+  trackId,
+  build,
+  vehicles = [id],
+  open = false,
+  free = false,
+) {
   busy = true;
   document.body.append(intro);
   intro.innerHTML =
@@ -67,7 +73,7 @@ async function loading(trackId, build, vehicles = [id], open = false) {
       Math.round(n * 100) + "% • " + label;
   }
   try {
-    await prepare(trackId, progress, vehicles, p.settings.Quality, open);
+    await prepare(trackId, progress, vehicles, p.settings.Quality, open, free);
     build();
     progress(1, "Ready");
     intro.remove();
@@ -218,6 +224,7 @@ function action(a) {
       },
       event.all.map((entry) => entry.id),
       event.open,
+      event.mode === 3,
     );
   }
   if (a === "Resume") return go("Race");
@@ -270,8 +277,10 @@ function action(a) {
     }
   } else if (a.startsWith("tab")) tab = +a.slice(3);
   else if (a.startsWith("paint")) style.paint = +a.slice(5);
-  else if (a.startsWith("mode")) o.Mode = +a.slice(4);
-  else if (a.startsWith("track")) {
+  else if (a.startsWith("mode")) {
+    o.Mode = +a.slice(4);
+    if (o.Mode === 3) o.Track = 7;
+  } else if (a.startsWith("track")) {
     if (!p.xp && a === "track4") return toast("Finish one event to unlock");
     o.Track = +a.slice(5);
   } else if (a.startsWith("tune")) {
@@ -383,16 +392,25 @@ ui.onchange = (e) => {
   }
 };
 ui.onpointerdown = (e) => {
-  let k = e.target.dataset.key;
+  const control = e.target.closest("[data-key]");
+  const k = control?.dataset.key;
   if (k) {
+    e.preventDefault();
+    control.classList.add("held");
     keys[k] = true;
-    e.target.setPointerCapture(e.pointerId);
+    control.setPointerCapture(e.pointerId);
   }
 };
-ui.onlostpointercapture = (e) => {
-  let k = e.target.dataset.key;
-  if (k) keys[k] = false;
-};
+ui.onpointerup =
+  ui.onpointercancel =
+  ui.onlostpointercapture =
+    (e) => {
+      let k = e.target.dataset.key;
+      if (k) {
+        keys[k] = false;
+        e.target.classList.remove("held");
+      }
+    };
 window.onkeydown = (e) => {
   if (["INPUT", "SELECT"].includes(e.target.tagName)) return;
   if (binding) {
@@ -478,10 +496,10 @@ function input() {
     pressed = (i) => g?.buttons[i]?.pressed,
     axis = g?.axes[0] || 0;
   return {
-    gas: keys.KeyW || keys.ArrowUp || pressed(7),
+    gas: keys.Rocket || keys.KeyW || keys.ArrowUp || pressed(7),
     brake: keys.KeyS || keys.ArrowDown || pressed(6),
     hand: keys.Space || pressed(0),
-    boost: keys.ShiftLeft || keys.ShiftRight || pressed(1),
+    boost: keys.Rocket || keys.ShiftLeft || keys.ShiftRight || pressed(1),
     steer: clamp(
       (((keys.KeyD || keys.ArrowRight ? 1 : 0) -
         (keys.KeyA || keys.ArrowLeft ? 1 : 0) +

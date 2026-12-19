@@ -20,11 +20,17 @@ export const source = (name) =>
           ? "?v=elite5"
           : name === "vx_forest_detail.glb"
             ? "?v=close-forest1"
-            : ["vx_bird.glb", "vx_monkey.glb", "vx_log.glb", "vx_tree.glb", "vx_fallen_tree.glb"].includes(name)
+            : [
+                  "vx_bird.glb",
+                  "vx_monkey.glb",
+                  "vx_log.glb",
+                  "vx_tree.glb",
+                  "vx_fallen_tree.glb",
+                ].includes(name)
               ? "?v=wildlife1"
               : name.startsWith("vx_")
                 ? "?v=blender-fleet1"
-              : "");
+                : "");
 const cache = new Map();
 async function load(name) {
   const [key, ext] = name.split(".");
@@ -99,6 +105,7 @@ export async function prepare(
   cars = [],
   quality = 3,
   open = false,
+  free = false,
 ) {
   const list =
     id === undefined
@@ -109,23 +116,23 @@ export async function prepare(
           "asphalt_02nor_gl.webp",
           ...vehicleFiles(cars, quality),
         ];
-  if (open)
+  if (open) list.push("walkers.glb");
+  if (open || free || id === 7)
     list.push(
-      "walkers.glb",
       "vx_bird.glb",
       "vx_monkey.glb",
       "vx_log.glb",
       "vx_tree.glb",
       "vx_fallen_tree.glb",
     );
-  if ([1, 2, 3, 5, 6].includes(id))
+  if ([1, 2, 3, 5, 6, 7].includes(id))
     list.push(
       "rock_07.glb",
       "rock_07.webp",
       "rock_face_03Diffuse.webp",
       "sparse_grassDiffuse.webp",
     );
-  if ([2, 6].includes(id))
+  if ([2, 6, 7].includes(id))
     list.push(
       "alps.webp",
       "conifers.webp",
@@ -138,9 +145,9 @@ export async function prepare(
       "bark.webp",
       "gravel_roadDiffuse.webp",
     );
-  if ([2, 3, 6].includes(id)) list.push("vx_forest.glb");
-  if ([2, 6].includes(id)) list.push("vx_granite.webp");
-  if ([2, 6].includes(id) && quality >= 2) list.push("vx_forest_detail.glb");
+  if ([2, 3, 6, 7].includes(id)) list.push("vx_forest.glb");
+  if ([2, 6, 7].includes(id)) list.push("vx_granite.webp");
+  if ([2, 6, 7].includes(id) && quality >= 2) list.push("vx_forest_detail.glb");
   if (id === 6) list.push("himalaya.webp");
   if (!open && (id === 2 || id === 6))
     list.push(

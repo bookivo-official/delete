@@ -1,3 +1,4 @@
+import { radioPlaying, syncSound } from "./music.js";
 import { MAX_RIVALS } from "./race.js";
 import { source } from "./assets.js";
 let ui,
@@ -136,6 +137,7 @@ function start() {
   starter.start(0, 0, 2.35);
 }
 export function update(s, r, view) {
+  syncSound(s);
   if (!ctx) return;
   let t = ctx.currentTime,
     c = r?.me,
@@ -164,7 +166,7 @@ export function update(s, r, view) {
   set(gain, s.Sound * s.Master * 0.01);
   set(ui, s.Interface * 0.01);
   set(bus, s.Effects * 0.007);
-  set(music, s.Music * 0.006);
+  set(music, radioPlaying() ? 0 : s.Music * 0.006);
   set(engine, level * (0.047 + 0.033 * rev));
   set(rivals, c ? s.Opponents * 0.01 : 0);
   filter.frequency.setTargetAtTime(view === 3 ? 820 : 7500, t, 0.07);
@@ -173,7 +175,7 @@ export function update(s, r, view) {
     c
       ? s.Ambience *
           0.01 *
-          ([0.19, 0.24, 0.25, 0.39, 0.31, 0.32, 0.42][r.track] +
+          ([0.19, 0.24, 0.25, 0.39, 0.31, 0.32, 0.42, 0.35][r.track] +
             (r.weather === 3 ? 0.8 : r.weather === 2 ? 0.46 : 0))
       : 0,
   );

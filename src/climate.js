@@ -25,14 +25,14 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
     rain = weather === 2 || weather === 3,
     snow = weather === 5;
   let [hem, sun, edge] = scene.children.filter((obj) => obj.isLight),
-    phase = o.Time || [5, 4, 3, 3, 5, 2, 1][t.id];
-  const alpine = t.id === 2 || t.id === 6;
+    phase = o.Time || [5, 4, 3, 3, 5, 2, 1, 3][t.id];
+  const alpine = t.id === 2 || t.id === 6 || t.id === 7;
   const lightSky = art.sky,
     sky = dome.material;
   let original = sky.map;
   if (lightSky) {
     sky.map = lightSky;
-    original.dispose();
+    original?.dispose();
   }
   const panorama = alpine && settings.Terrain ? skyline(dome, t.id) : null;
   let stars = new T.BufferGeometry();
@@ -153,6 +153,7 @@ export function climate(scene, dome, t, settings, o, road, lamps, windows) {
       scene.fog.far = settings.Distance ? 610 : 405;
       scene.fog.color.lerp(new T.Color(0x7794a2), day * 0.53);
     }
+    if (t.id === 7) scene.fog.far = Math.min(scene.fog.far, q < 2 ? 142 : 275);
     scene.userData.sunMist?.(sun, day, weather);
     scene.userData.shade?.(day, cloud, a, r.me.s);
     panorama?.(scene, sun, day, weather, warmth);

@@ -97,6 +97,20 @@ export class Race {
       mode ? 0 : 2.5,
       profile.styles[profile.car].preset,
     );
+    this.obstacles = [];
+    if (mode === 3)
+      for (
+        let s = 245, i = 0;
+        s < track.len - 90;
+        s += 570 + Math.sin(++i * 12.3) * 105
+      ) {
+        this.obstacles.push({
+          s,
+          type: i % 2 ? "fallen" : "log",
+          x: i % 2 ? -2.85 : 2.85,
+          length: i % 2 ? 8.4 : 4.45,
+        });
+      }
     this.trace = [];
     this.ghost =
       profile.settings.Ghost && mode === 1
@@ -372,10 +386,39 @@ export class Race {
         dt;
       c.heave += c.spring * dt;
       c.dirt = rough || dirt;
+      const previousS = c.s;
       c.s = Math.max(
         -40,
         c.s + c.v * dt * Math.cos(c.slide) * clamp(1 - k * c.x, 0.72, 1.3),
       );
+      if (this.mode === 3) {
+        this.warning = "";
+        for (const o of this.obstacles) {
+          const gap =
+            o.s + Math.round((previousS - o.s) / t.len) * t.len - previousS;
+          const blocked =
+            Math.abs(o.x - c.x) < (o.length + p.width) * 0.5 + 0.09;
+          const clearance = p.length * 0.5 + 0.52;
+          if (gap > 0 && gap < Math.max(85, speed * 3) && blocked)
+            this.warning =
+              (o.type === "log" ? "Log" : "Tree") +
+              " • pass " +
+              (o.x > 0 ? "left" : "right") +
+              " • " +
+              Math.ceil(gap) +
+              " m";
+          if (
+            blocked &&
+            Math.abs(gap) < clearance + Math.abs(c.s - previousS) &&
+            gap * (c.s - previousS) > 0
+          ) {
+            c.s = previousS + gap - Math.sign(gap) * clearance;
+            if (Math.abs(c.v) > 2) this.hit(c);
+            c.v *= -0.22;
+            this.say("Reverse and change lanes");
+          }
+        }
+      }
       if (this.mode !== 3 && c.s >= ((c.cp + 1) * t.len) / 3) {
         c.cp++;
         if (!i) {

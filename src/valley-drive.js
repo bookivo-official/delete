@@ -42,6 +42,7 @@ export class ValleyDrive extends Race {
       this.routeCells.get(key).push(point);
     }
     const put = (type, x, z, r, other = {}) => {
+      if (type === "rock" && this.onRoute(x, z)) return;
       let o = { type, x, z, r, ...other };
       this.scenery.push(o);
       const key = cell(x, z);
@@ -117,10 +118,10 @@ export class ValleyDrive extends Race {
         z: point.z - tangent.x * offset * side,
       };
     };
-    for (let s = 18; s < this.route.length; s += 27) {
+    for (let s = 18; s < this.route.length; s += 11) {
       const biome = Math.floor((s / this.route.length) * biomes.length);
       for (const side of [-1, 1]) {
-        const point = alongRoute(s, 18 + rand() * 42, side);
+        const point = alongRoute(s, 12 + rand() * 21, side);
         put("tree", point.x, point.z, 0.42, {
           kind: biomes[biome][Math.floor(rand() * biomes[biome].length)],
           h: 8 + rand() * 15,
@@ -128,10 +129,22 @@ export class ValleyDrive extends Race {
         });
       }
     }
+    // Stagger the second stand behind the foreground trees.
+    for (let s = 6; s < this.route.length; s += 5.7) {
+      const kinds = biomes[Math.floor((4 * s) / this.route.length)];
+      for (const side of [-1, 1]) {
+        const point = alongRoute(s, 21 + rand() * 37, side);
+        put("tree", point.x, point.z, 0.43, {
+          kind: kinds[Math.floor(rand() * 4)],
+          h: 13 + rand() * 19,
+          angle: rand() * 6.28,
+        });
+      }
+    }
     for (let s = 135; s < this.route.length; s += 315) {
       const side = Math.floor(s / 315) % 2 ? 1 : -1,
-        first = alongRoute(s, 24, side),
-        second = alongRoute(s + 8, 24, side),
+        first = alongRoute(s, 10, side),
+        second = alongRoute(s + 3, 10, -side),
         heightA = 9 + rand() * 4,
         heightB = 9 + rand() * 4;
       put("tree", first.x, first.z, 0.42, {
@@ -152,13 +165,11 @@ export class ValleyDrive extends Race {
     }
     let hazard = 0;
     for (let s = 420; s < this.route.length; s += 890 + rand() * 380) {
-      const point = this.route.at(s),
+      const point = alongRoute(s, 2.65, hazard % 2 ? -1 : 1),
         tangent = this.route.tangent(s);
       put(hazard++ % 2 ? "fallen" : "log", point.x, point.z, 0.52, {
         angle:
-          Math.atan2(tangent.x, tangent.z) +
-          Math.PI / 2 +
-          (rand() - 0.5) * 0.3,
+          Math.atan2(tangent.x, tangent.z) + Math.PI / 2 + (rand() - 0.5) * 0.3,
         length: hazard % 2 ? 4.4 : 8.4,
       });
     }
@@ -166,10 +177,7 @@ export class ValleyDrive extends Race {
       const side = Math.floor(s / 1980) % 2 ? 1 : -1,
         point = alongRoute(s, 31, side);
       put("heroTree", point.x, point.z, 1.1, {
-        angle: Math.atan2(
-          this.route.tangent(s).x,
-          this.route.tangent(s).z,
-        ),
+        angle: Math.atan2(this.route.tangent(s).x, this.route.tangent(s).z),
       });
     }
     for (const center of [1900, 5630, 9360, 13100]) {
@@ -178,7 +186,12 @@ export class ValleyDrive extends Race {
       for (let j = 0; j < 20; j++) {
         const angle = rand() * Math.PI * 2,
           radius = 30 + rand() * 100;
-        put("rock", point.x + Math.cos(angle) * radius, point.z + Math.sin(angle) * radius, 1 + rand() * 3);
+        put(
+          "rock",
+          point.x + Math.cos(angle) * radius,
+          point.z + Math.sin(angle) * radius,
+          1 + rand() * 3,
+        );
       }
     }
     for (let s = 330; s < this.route.length; s += 1110) {
@@ -249,15 +262,16 @@ export class ValleyDrive extends Race {
         : "Forest belt";
   }
   onRoute(x, z) {
-    if (Math.abs(x) < 6.7 && z < -480 && z > this.route.at(0).z)
-      return true;
+    if (Math.abs(x) < 6.7 && z < -480 && z > this.route.at(0).z) return true;
     const gx = Math.floor(x / 32),
       gz = Math.floor(z / 32);
     for (let a = -1; a <= 1; a++)
       for (let b = -1; b <= 1; b++) {
         const samples = this.routeCells.get(`${gx + a},${gz + b}`);
         if (
-          samples?.some((point) => (x - point.x) ** 2 + (z - point.z) ** 2 < 12 ** 2)
+          samples?.some(
+            (point) => (x - point.x) ** 2 + (z - point.z) ** 2 < 12 ** 2,
+          )
         )
           return true;
       }
@@ -325,7 +339,7 @@ export class ValleyDrive extends Race {
               ? "Tree down"
               : o.type === "log" || o.type === "fallen"
                 ? "Fallen log • Impact −" + (before - this.hp) + "%"
-              : "Impact −" + (before - this.hp) + "%",
+                : "Impact −" + (before - this.hp) + "%",
     );
   }
   step(dt, input) {
@@ -438,9 +452,9 @@ export class ValleyDrive extends Race {
       if (o.fell) return;
       let dx = o.x - this.X,
         dz = o.z - this.Z;
+      let x, z;
       if (o.type === "log" || o.type === "fallen") {
-        const x = dx * co - dz * si,
-          z = dx * si + dz * co;
+        ((x = dx * co - dz * si), (z = dx * si + dz * co));
         const relative = o.angle - this.heading,
           along = x * Math.sin(relative) + z * Math.cos(relative),
           across = x * Math.cos(relative) - z * Math.sin(relative),
@@ -462,8 +476,7 @@ export class ValleyDrive extends Race {
           dx -= clamp(dx, -o.w, o.w);
           dz -= clamp(dz, -o.d, o.d);
         }
-        const x = dx * co - dz * si,
-          z = dx * si + dz * co;
+        ((x = dx * co - dz * si), (z = dx * si + dz * co));
         if (
           Math.abs(x) > p.width * 0.5 + o.r ||
           Math.abs(z) > p.length * 0.5 + o.r

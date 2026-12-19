@@ -47,247 +47,78 @@
             "Velocity X needs WebGL 2. Enable hardware acceleration or open the game in a compatible browser.";
         });
     </script>
-  <style>
-    #vx-music {
-      position: fixed;
-      top: 12px;
-      right: 12px;
-      z-index: 11;
-      width: min(320px, calc(100vw - 24px));
-      overflow: hidden;
-      color: #eaf7ff;
-      font: 600 12px system-ui, sans-serif;
-      background: #091522f2;
-      border: 1px solid #39778a;
-      border-radius: 12px;
-      box-shadow: 0 8px 24px #0008;
-      pointer-events: auto;
-    }
-    #vx-music:not([open]) {
-      width: auto;
-    }
-    #vx-music:not([open]) summary > span:not(.vx-music-note) { display: none; }
-    #vx-music:not([open]) summary { width: 44px; height: 44px; padding: 0; justify-content: center; }
-    #vx-music summary {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      padding: 10px 14px;
-      color: #6ce6ff;
-      cursor: pointer;
-      list-style: none;
-    }
-    #vx-music summary::-webkit-details-marker {
-      display: none;
-    }
-    #vx-music .vx-music-note,
-    #vx-audio-mark {
-      color: #6ce6ff;
-      font-size: 19px;
-      line-height: 1;
-    }
-    #vx-audio-mark {
-      display: none;
-      margin: 0 10px;
-      font-size: 24px;
-    }
-    #vx-music.audio-only #vx-audio-mark {
-      display: inline-block;
-    }
-    #vx-music video {
-      display: block;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #000;
-      object-fit: contain;
-    }
-    #vx-music.audio-only video {
-      display: none;
-    }
-    #vx-music .vx-controls {
-      display: flex;
-      gap: 5px;
-      padding: 8px;
-    }
-    #vx-music button {
-      display: inline-flex;
-      flex: 1;
-      align-items: center;
-      justify-content: center;
-      min-width: 0;
-      min-height: 36px;
-      padding: 6px;
-      color: #fff;
-      background: #14283a;
-      border: 1px solid #36566b;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    #vx-music button:hover,
-    #vx-music button:focus-visible,
-    #vx-music button[aria-pressed="true"] {
-      background: #08728a;
-      outline-color: #6ce6ff;
-    }
-    #vx-music button svg {
-      width: 19px;
-      height: 19px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    #vx-music #vx-play svg {
-      fill: currentColor;
-      stroke: none;
-    }
-    #vx-music p {
-      margin: 5px 10px 10px;
-      line-height: 1.4;
-    }
-    #vx-music .vx-track {
-      margin-left: auto;
-    }
-    @media (max-width: 420px) {
-      #vx-music {
-        top: 6px;
-        right: 6px;
-      }
-      #vx-music .vx-controls {
-        gap: 3px;
-        padding: 6px;
-      }
-    }
-  </style>
-  <details id="vx-music">
-    <summary aria-label="Open or close the local music player">
-      <span class="vx-music-note" aria-hidden="true">♫</span>
-      <span>MUSIC</span>
-      <span class="vx-track"><span id="vx-track">1 / 5</span></span>
-    </summary>
-    <video id="vx-video" controls playsinline preload="none" aria-label="Music video"></video>
-    <span id="vx-audio-mark" aria-hidden="true">♫</span>
-    <div class="vx-controls" aria-label="Music controls">
-      <button type="button" id="vx-prev" aria-label="Previous track" title="Previous track">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 6l-9 6 9 6z"/></svg>
-      </button>
-      <button type="button" id="vx-play" aria-label="Play" title="Play">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
-      </button>
-      <button type="button" id="vx-next" aria-label="Next track" title="Next track">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 6l9 6-9 6z"/></svg>
-      </button>
-      <button type="button" id="vx-loop" aria-label="Loop track" title="Loop track" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/></svg>
-      </button>
-      <button type="button" id="vx-video-toggle" aria-label="Hide video" title="Hide video" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12v12H3zM15 10l6-4v12l-6-4z"/></svg>
-      </button>
-    </div>
-    <p id="vx-status" role="status" aria-live="polite">Choose Play to start.</p>
-  </details>
-<script>
-(() => {
-  const $ = (id) => document.getElementById("vx-" + id);
-  const panel = $("music");
-  const video = $("video");
-  const tracks = Array.from(
-    { length: 5 },
-    (_, i) =>
-      new URL("./music/video" + (i + 1) + ".mp4", document.baseURI).href,
-  );
-  const icons = {
-    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>',
-    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>',
-  };
-  let index = 0;
-  let request = 0;
-  const status = (text) => {
-    $("status").textContent = text;
-  };
-  function update() {
-    $("track").textContent = index + 1 + " / 5";
-    const button = $("play");
-    const playing = !video.paused;
-    button.innerHTML = playing ? icons.pause : icons.play;
-    button.setAttribute("aria-label", playing ? "Pause" : "Play");
-    button.title = playing ? "Pause" : "Play";
-  }
-  async function play() {
-    const token = ++request;
-    try {
-      await video.play();
-    } catch (error) {
-      if (token === request)
-        status(
-          "Playback unavailable. Check the local MP4, codec or browser permissions.",
-        );
-    }
-  }
-  function select(track, autoplay) {
-    ++request;
-    video.pause();
-    index = (track + tracks.length) % tracks.length;
-    video.src = tracks[index];
-    update();
-    status("Track " + (index + 1) + " ready to play.");
-    if (autoplay) play();
-  }
-  $("prev").onclick = () => select(index - 1, true);
-  $("next").onclick = () => select(index + 1, true);
-  $("play").onclick = () => {
-    if (video.paused) play();
-    else {
-      ++request;
-      video.pause();
-    }
-  };
-  $("loop").onclick = () => {
-    video.loop = !video.loop;
-    $("loop").setAttribute("aria-pressed", String(video.loop));
-    status(video.loop ? "Loop enabled." : "Loop disabled.");
-  };
-  $("video-toggle").onclick = () => {
-    const audioOnly = panel.classList.toggle("audio-only");
-    $("video-toggle").setAttribute("aria-pressed", String(audioOnly));
-    $("video-toggle").setAttribute(
-      "aria-label",
-      audioOnly ? "Show video" : "Hide video",
-    );
-    $("video-toggle").title = audioOnly ? "Show video" : "Hide video";
-    status(audioOnly ? "Video hidden; audio continues." : "Video shown.");
-  };
-  video.addEventListener("play", () => {
-    update();
-    status("Playing track " + (index + 1));
-  });
-  video.addEventListener("pause", () => {
-    update();
-    status("Paused");
-  });
-  video.addEventListener("ended", () => {
-    if (!video.loop && index < tracks.length - 1) select(index + 1, true);
-    else {
-      update();
-      status("Playlist finished.");
-    }
-  });
-  video.addEventListener("error", () => {
-    update();
-    status("Cannot load video" + (index + 1) + ". Check the local MP4 and codec.");
-  });
-  for (const event of [
-    "keydown",
-    "keyup",
-    "pointerdown",
-    "pointerup",
-    "click",
-    "wheel",
-  ])
-    panel.addEventListener(event, (e) => e.stopPropagation());
-  select(0, false);
-})();
-</script>
-</body>
+    <details id="vx-music">
+      <summary aria-label="Music player">
+        <svg class="vx-music-note" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M9 17V5l11-2v12M9 8l11-2" />
+          <ellipse cx="6" cy="17" rx="3" ry="2.5" />
+          <ellipse cx="17" cy="15" rx="3" ry="2.5" />
+        </svg>
+        <span>VX RADIO</span>
+        <span class="vx-track"><span id="vx-track">1 / 5</span></span>
+      </summary>
+      <video
+        id="vx-video"
+        controls
+        playsinline
+        preload="none"
+        aria-label="Music video"
+      ></video>
+
+      <div class="vx-controls" aria-label="Music controls">
+        <button
+          type="button"
+          id="vx-prev"
+          aria-label="Previous track"
+          title="Previous track"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 5v14M19 6l-9 6 9 6z" />
+          </svg>
+        </button>
+        <button type="button" id="vx-play" aria-label="Play" title="Play">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 4v16l13-8z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="vx-next"
+          aria-label="Next track"
+          title="Next track"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M18 5v14M5 6l9 6-9 6z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="vx-loop"
+          aria-label="Loop track"
+          title="Loop track"
+          aria-pressed="false"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          id="vx-video-toggle"
+          aria-label="Hide video"
+          title="Hide video"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 6h12v12H3zM15 10l6-4v12l-6-4z" />
+          </svg>
+        </button>
+      </div>
+      <p id="vx-status" role="status" aria-live="polite">
+        Choose Play to start.
+      </p>
+      <a target="_blank" rel="noopener" id="vx-direct">Open on YouTube ↗</a>
+    </details>
+  </body>
 </html>

@@ -50,7 +50,7 @@ function birdActor(scene, source, clips) {
 }
 
 function monkeyActor(scene, source, clips) {
-  const root = cloneModel(source, "Free-drive macaque", 0.9);
+  const root = cloneModel(source, "Free-drive macaque", 1.24);
   if (!root) return null;
   const parts = {
     leftArm: root.getObjectByName("Arm_L"),
@@ -69,7 +69,13 @@ function monkeyActor(scene, source, clips) {
   };
 }
 
-export function createValleyWildlife(scene, birdModel, monkeyModel, stops, quality) {
+export function createValleyWildlife(
+  scene,
+  birdModel,
+  monkeyModel,
+  stops,
+  quality,
+) {
   const birdCount = quality < 2 ? 1 : 2,
     monkeyCount = quality < 2 ? 1 : 2,
     birds = birdModel
@@ -86,7 +92,7 @@ export function createValleyWildlife(scene, birdModel, monkeyModel, stops, quali
     forward = new T.Vector3(),
     center = new T.Vector3();
   let clock = 0,
-    nextBird = 2.4,
+    nextBird = 0.85,
     seed = 981;
   const random = () => {
     seed = (seed * 16807) % 2147483647;
@@ -95,12 +101,20 @@ export function createValleyWildlife(scene, birdModel, monkeyModel, stops, quali
 
   function launchBird(actor, race) {
     forward.set(Math.sin(race.heading), 0, Math.cos(race.heading));
-    right.set(Math.cos(race.heading), 0, -Math.sin(race.heading));
-    center.set(race.X, 14 + random() * 5, race.Z).addScaledVector(forward, 48);
-    actor.start = center.clone().addScaledVector(right, 29);
-    actor.end = center.clone().addScaledVector(right, -29);
+    right.set(-Math.cos(race.heading), 0, Math.sin(race.heading));
+    const pair = stops.find(({ a, b }) => {
+      center.lerpVectors(a, b, 0.5);
+      center.x -= race.X;
+      center.z -= race.Z;
+      const d = center.dot(forward);
+      return d > 18 && d < 115 && Math.abs(center.dot(right)) < 17;
+    });
+    if (!pair) return false;
+    const aRight = pair.a.dot(right) > pair.b.dot(right);
+    actor.start = aRight ? pair.a : pair.b;
+    actor.end = aRight ? pair.b : pair.a;
     actor.elapsed = 0;
-    actor.duration = 4.4;
+    actor.duration = 1.6;
     actor.root.position.copy(actor.start);
     actor.root.rotation.y = Math.atan2(
       actor.end.x - actor.start.x,
@@ -108,6 +122,7 @@ export function createValleyWildlife(scene, birdModel, monkeyModel, stops, quali
     );
     actor.root.visible = true;
     setMotion(actor.animation, true, 0);
+    return true;
   }
 
   function poseMonkey(actor, stop, u, jumping) {
@@ -127,8 +142,7 @@ export function createValleyWildlife(scene, birdModel, monkeyModel, stops, quali
     nextBird -= step;
     if (nextBird <= 0 && birds.length) {
       const actor = birds.find((bird) => !bird.root.visible);
-      if (actor) launchBird(actor, race);
-      nextBird = 10 + random() * 9;
+      nextBird = actor && launchBird(actor, race) ? 4 + random() * 3 : 0.18;
     }
     for (const actor of birds) {
       if (!actor.root.visible) continue;
@@ -168,22 +182,18 @@ export function createValleyWildlife(scene, birdModel, monkeyModel, stops, quali
         continue;
       }
       actor.stop = stop;
-      const flight = 1.05,
+      const flight = 1.65,
         pause = 2.2 + (stop.id % 4) * 0.27,
         cycle = 2 * (flight + pause),
         phase = (clock + stop.id * 1.7) % cycle,
         reverse = phase >= flight + pause,
-        inFlight = phase < flight || reverse,
+        inFlight = phase < flight || (reverse && phase < 2 * flight + pause),
         elapsed = reverse ? phase - flight - pause : phase,
-        u = inFlight
-          ? elapsed / flight
-          : phase < flight + pause
-            ? 1
-            : 0,
+        u = Math.min(1, elapsed / flight),
         start = reverse ? stop.b : stop.a,
         end = reverse ? stop.a : stop.b;
       actor.root.position.copy(start).lerp(end, u);
-      actor.root.position.y += Math.sin(Math.PI * u) * 0.9;
+      actor.root.position.y += Math.sin(Math.PI * u) * 2.3;
       actor.root.rotation.y = Math.atan2(end.x - start.x, end.z - start.z);
       if (actor.animation) setMotion(actor.animation, inFlight, step);
       else poseMonkey(actor, stop, u, inFlight);

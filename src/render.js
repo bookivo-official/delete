@@ -1,6 +1,7 @@
 import * as T from "three";
 import { car } from "./car.js";
 import { art, detailWheelModel, fleetModels } from "./assets.js";
+import { scenicCourse, installCrossings } from "./scenic.js";
 import { valleyScene } from "./valley-scene.js";
 import { environment } from "./world.js";
 import { roadVehicleProbe, vehicleStudio } from "./vehicle-materials.js";
@@ -139,7 +140,10 @@ export function grid(r, p) {
   clearRace();
   world = r.open
     ? valleyScene(r, p.settings)
-    : environment(r.t, p.settings, r.options);
+    : r.track === 7
+      ? scenicCourse(r, p)
+      : environment(r.t, p.settings, r.options);
+  if (r.mode === 3) installCrossings(world, r, p.settings);
   lens.back = false;
   view = 0;
   renderer.shadowMap.enabled = p.settings.Shadows && p.settings.Quality > 1;

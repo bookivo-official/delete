@@ -1047,6 +1047,80 @@ function shell(g, id, m, style, cheap, detail) {
       ],
     ]);
 }
+// Map the lettering to the flat, outward shoulder on the four Blender tire profiles.
+function tireDecal(sport, open, tall) {
+  const sheet = document.createElement("canvas");
+  sheet.width = sheet.height = 512;
+  const ctx = sheet.getContext("2d");
+  ctx.translate(256, 256);
+  ctx.fillStyle = open ? "#ffcf4c" : "#a1a6aa";
+  const line = (text, angle) => {
+    ctx.save();
+    ctx.rotate(angle - 0.05 * (text.length - 1));
+    ctx.textAlign = "center";
+    ctx.font = "900 20px sans-serif";
+    for (const c of text) {
+      ctx.fillText(c, 0, sport ? -208 : -195);
+      ctx.rotate(0.1);
+    }
+    ctx.restore();
+  };
+  line("VELOCITY", 0);
+  line(open ? "VX • SLICK" : tall ? "VX • TRAIL" : "VX • SPORT", Math.PI);
+  for (const angle of [Math.PI / 2, -Math.PI / 2]) {
+    ctx.save();
+    ctx.rotate(angle);
+    for (let i = -1; i < 2; i++) {
+      ctx.fillRect(i * 11, -220, 6, 10);
+    }
+    ctx.restore();
+  }
+  const map = new T.CanvasTexture(sheet);
+  map.colorSpace = T.SRGBColorSpace;
+  const mat = new T.MeshStandardMaterial({
+    map,
+    transparent: true,
+    opacity: open ? 0.93 : 0.69,
+    roughness: 0.75,
+    depthWrite: false,
+  });
+  const g = new T.RingGeometry(sport ? 0.282 : 0.261, 0.324, 80);
+  const { uv, position } = g.attributes;
+  for (let i = 0; i < position.count; i++)
+    uv.setXY(i, 0.5 + position.getX(i) / 0.74, 0.5 + position.getY(i) / 0.74);
+  return (wheel, side, size) => {
+    const label = mesh(
+      wheel,
+      g,
+      mat,
+      side * ((open ? 0.195 : sport ? 0.145 : 0.151) + 0.0017) * size,
+    );
+    label.rotation.y = (side * Math.PI) / 2;
+    label.scale.setScalar(size);
+  };
+}
+function lensPattern(material) {
+  material.customProgramCacheKey = () => "vx-lens-array";
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      "varying vec3 cellPos;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n cellPos=position;",
+      );
+    shader.fragmentShader =
+      "varying vec3 cellPos;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+ float cell = abs(cellPos.x)*23.0+cellPos.z*6.0;
+ float coverage = 1.0-smoothstep(.18,.75,fwidth(cell));
+ float gap = smoothstep(.35,.49,abs(fract(cell)-.5));
+ diffuseColor.rgb *= 1.09 - .72*coverage*gap;
+ `,
+      );
+  };
+}
 export function car(id, style = {}, cheap = false, low = false) {
   const root = new T.Group(),
     body = new T.Group(),
@@ -1098,6 +1172,12 @@ export function car(id, style = {}, cheap = false, low = false) {
         length: l,
         detail: !cheap && !low,
       });
+  const decal =
+    wheelDetail && tireDecal(!open && !tall(id) && id < 21, open, tall(id));
+  if (!cheap && !low) {
+    lensPattern(led);
+    lensPattern(tail);
+  }
   root.userData.carId = id;
   if (fittedBlender) {
     root.userData.art = "Blender";
@@ -1140,11 +1220,11 @@ export function car(id, style = {}, cheap = false, low = false) {
     ctx.fillRect(0, 0, 256, 64);
     ctx.font = "italic 900 38px sans-serif";
     ctx.fillStyle = "white";
-    ctx.fillText(style.elite ? "ELITE" : "VELOCITY", style.elite ? 32 : 12, 46);
+    ctx.fillText(style.elite ? "ELITE" : "VX • GT", style.elite ? 32 : 22, 46);
     ctx.fillStyle = style.elite ? "#ffd25b" : "#00dfff";
     ctx.fillText(
-      style.elite ? "0" + style.number : "X",
-      style.elite ? 171 : 216,
+      style.elite ? "0" + style.number : String(id + 1).padStart(2, "0"),
+      177,
       46,
     );
     ctx.strokeStyle = "#94a2ae";
@@ -1216,6 +1296,7 @@ export function car(id, style = {}, cheap = false, low = false) {
       if (wheelDetail && !apex) {
         // Only the rotor and spokes rotate. The caliper follows steering.
         const size = r / 0.37;
+        decal(o, s, size);
         const offset = (tall(id) || id >= 21 ? 0.143 : 0.169) * size;
         piece(
           pivot,

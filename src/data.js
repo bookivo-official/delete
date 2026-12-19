@@ -120,7 +120,8 @@ export function defaults() {
     wins: 0,
     settings: {
       Quality:
-        typeof navigator != "undefined" && navigator.hardwareConcurrency < 6
+        typeof navigator != "undefined" &&
+        (navigator.hardwareConcurrency < 6 || navigator.maxTouchPoints > 0)
           ? 2
           : 3,
       Scale: 100,

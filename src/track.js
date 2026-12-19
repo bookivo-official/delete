@@ -1,4 +1,6 @@
 import * as T from "three";
+import { valleyRoute } from "./valley-route.js";
+export const SCENIC = 7;
 export const names = [
   "Midnight Neon City",
   "Desert Canyon",
@@ -7,6 +9,7 @@ export const names = [
   "Midnight Industrial",
   "Formula International",
   "Himalayan Expedition",
+  "Wildwood 15",
 ];
 const shapes = [
   [
@@ -106,24 +109,29 @@ const shapes = [
 ];
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   mix = (a, b, t) => a + (b - a) * t,
-  nextTrack = (id, count, enabled = true) =>
-    enabled ? (id + 1) % count : id;
+  nextTrack = (id, count, enabled = true) => (enabled ? (id + 1) % count : id);
+let scenic;
 export function track(id) {
+  if (id === SCENIC && scenic) return scenic;
+
   let shape = shapes[id],
-    curve = new T.CatmullRomCurve3(
-      shape.map(
-        ([x, z], i) =>
-          new T.Vector3(
-            x,
-            [0, 7, 27, 12, 0, 2, 43][id] *
-              Math.sin((i * 4 * Math.PI) / shape.length),
-            z,
-          ),
-      ),
-      true,
-    );
-  curve.arcLengthDivisions = 3000;
-  let len = curve.getLength(),
+    curve =
+      id === SCENIC
+        ? valleyRoute().curve
+        : new T.CatmullRomCurve3(
+            shape.map(
+              ([x, z], i) =>
+                new T.Vector3(
+                  x,
+                  [0, 7, 27, 12, 0, 2, 43][id] *
+                    Math.sin((i * 4 * Math.PI) / shape.length),
+                  z,
+                ),
+            ),
+            true,
+          );
+  if (id !== SCENIC) curve.arcLengthDivisions = 3000;
+  let len = id === SCENIC ? 15000 : curve.getLength(),
     N = Math.ceil(len),
     pts = curve.getSpacedPoints(N);
   function at(s) {
@@ -153,13 +161,17 @@ export function track(id) {
     return Math.atan2(Math.sin(da), Math.cos(da)) / l;
   }
   function bank(s) {
+    if (id === SCENIC) return 0;
     return clamp(curveAt(s - 8, 16) * 2.1, -0.068, 0.068);
   }
   function world(s, x = 0, h = 0) {
     let p = at(s);
     return new T.Vector3(
       p.x - x * Math.cos(p.a),
-      p.y + h + (Math.abs(x) < 11 ? x * bank(s) : 0),
+      p.y +
+        (id === SCENIC ? 0.045 : 0) +
+        h +
+        (Math.abs(x) < 11 ? x * bank(s) : 0),
       p.z + x * Math.sin(p.a),
     );
   }
@@ -177,7 +189,7 @@ export function track(id) {
     let p = at(s);
     return [80 - (p.x - cx) * scale, 80 - (p.z - cz) * scale];
   }
-  return {
+  const course = {
     id,
     len,
     at,
@@ -189,7 +201,9 @@ export function track(id) {
       map((i * len) / 160).join(","),
     ).join(" "),
     targets: [1, 1.19, 1.48].map((k) =>
-      Math.round((len / [51, 57, 43, 52, 45, 57, 35][id]) * k),
+      Math.round((len / [51, 57, 43, 52, 45, 57, 35, 72][id]) * k),
     ),
   };
+  if (id === SCENIC) scenic = course;
+  return course;
 }

@@ -1,10 +1,16 @@
 # VELOCITY X 2.0
 
-An original single-player WebGL 2 arcade racer. Choose from 30 fictional cars, seven circuits and the Pine Valley open world. All art, audio and fonts ship locally. There is no account or asset service to set up. Solstice Apex is a separate free car in slot 26, and slot 09 remains the distinct Solstice SV. All 30 cars now use original Blender-exported bodies and wheels by default. The initial menu loads only the active car; the garage loads on selection, and races load the actual grid. Alpine Highway and Himalayan Expedition ship Blender-sculpted trackside terrain and solid trees, with lower-detail meshes on lower settings.
+An original single-player WebGL 2 arcade racer. Choose from 30 fictional cars, eight circuits and the Pine Valley open world. All art, audio and fonts ship locally. There is no account or asset service to set up. Solstice Apex is a separate free car in slot 26, and slot 09 remains the distinct Solstice SV. All 30 cars now use original Blender-exported bodies and wheels by default. The initial menu loads only the active car; the garage loads on selection, and races load the actual grid. Alpine Highway and Himalayan Expedition ship Blender-sculpted trackside terrain and solid trees, with lower-detail meshes on lower settings.
 
 [Pine Valley, new vehicles, controls and verification](docs/valley.md)
 
 ![Alpine race](screenshots/v2/world2.jpg)
+
+[Play on GitHub Pages](https://bookivo-official.github.io/delete/dist/)
+
+**Phones** • Touch controls appear automatically. Hold the upper-left rocket to accelerate and engage nitro as speed builds. Release to stop boosting. Use the bottom arrows to steer and the pedals to brake and accelerate. A WebGL 2 browser is required.
+
+**Wildwood 15** • Choose Free Drive to start on the 15 km loop. Watch for passing directions near logs and fallen trees. The track selector also offers Wildwood for timed events with the road clear. In a competitive mode select **After each round → Next map** to rotate through the eight circuits.
 
 ## Play
 
@@ -14,13 +20,13 @@ Unzip the project first. With Python 3 installed, open a terminal in the extract
 python3 -m http.server 3000 --bind 127.0.0.1 --directory dist
 ```
 
-Visit [the game](http://127.0.0.1:3000/) in an up-to-date WebGL 2 browser with hardware acceleration. Stop the server with Ctrl+C. On Windows, the equivalent Python launcher is `py -3`. The checked-in `Velocity-X.html` is the previous offline edition (the original all-Blender pass). For current mountain materials and close-range forest detail, use the checked-in `dist` build or run `npm ci` and `npm run build` to regenerate the current standalone `Velocity-X.html`. The generated file embeds the models, shaders, fonts, sounds, textures and notices. If a browser blocks opening it locally, use the server above. Keep the same browser, scheme, host and port for access to the same saved progress.
+Visit [the game](http://127.0.0.1:3000/) in an up-to-date WebGL 2 browser with hardware acceleration. Stop the server with Ctrl+C. On Windows, the equivalent Python launcher is `py -3`. For offline play, keep `Velocity-X.html` beside the `dist/music` directory containing the five local videos. The generated file embeds the models, shaders, fonts, sounds, textures and notices. If a browser blocks opening it locally, use the server above. Keep the same browser, scheme, host and port for access to the same saved progress.
 
 1. Select **Game mode** and choose Circuit, Time Attack, Drift Challenge, Free Drive or Open World. In Circuit, set difficulty, laps, rivals, Elite performance and class. Confirm. Pine Valley free drive includes a connected 15 km scenic loop linked to the existing town streets.
 2. Select **Track**, choose time and weather, then confirm. Finish any competitive event to unlock Midnight Industrial.
 3. Open **Garage**. Filter by class, browse with the arrows, drag the vehicle to rotate, and scroll to zoom. **Test drive** lets you try a locked car in Free Drive. **Style** is free. **Tune** spends credits on owned vehicles. Scroll within the garage panel to see all options.
 4. **Play** starts the selected event. Circuit awards placement, Time Attack records valid best laps and ghosts, Drift Challenge scores chained slides. Free Drive has no finish or reward. **Watch replay** on the results screen plays up to the last 40 seconds. Cycle the shot and playback speed or exit with Escape.
-5. Use **Career** for progress and **Records** for best times and history. Enable **Auto circuit after race** in Settings to advance the selected circuit after each completed competitive round. The local music panel can hide its video while audio keeps playing; its playlist and playback behavior are unchanged. Saves use browser local storage under velocityX.v1, including migration from the earlier eight-car version. Clearing site data or resetting progress removes local progress.
+5. Use **Career** for progress and **Records** for best times and history. Enable **Auto circuit after race** in Settings to advance the selected circuit after each completed competitive round. Open the note at the top right to control the five local tracks. Tap the camera icon to keep listening with the video hidden. Saves use browser local storage under velocityX.v1, including migration from the earlier eight-car version. Clearing site data or resetting progress removes local progress.
 
 ## Driving
 

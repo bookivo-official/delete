@@ -5,7 +5,8 @@ import { skyline, photoCrown } from "./valley.js";
 import { blenderTree, blenderDetailedTree } from "./nature.js";
 import { wreckEffects, glowMap } from "./wreck.js";
 import { createValleyWildlife } from "./valley-wildlife.js";
-import { routeRoadGeometry } from "./valley-route.js";
+import { climate } from "./climate.js";
+import { region, routeRoadGeometry } from "./valley-route.js";
 
 function facade() {
   const c = document.createElement("canvas");
@@ -119,7 +120,7 @@ export function valleyScene(r, settings) {
       }),
     );
   scene.add(dome);
-  skyline(dome, 2);
+  if (!r.course) skyline(dome, 2);
   scene.fog = new T.FogExp2(0xb4c8ce, 0.0044);
   const sun = new T.DirectionalLight(0xffe1b3, 2.52);
   sun.castShadow = !!settings.Shadows;
@@ -133,7 +134,13 @@ export function valleyScene(r, settings) {
   });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.035;
-  scene.add(sun, sun.target, new T.HemisphereLight(0xc5e4ff, 0xb6a388, 1.64));
+  scene.add(new T.HemisphereLight(0xc5e4ff, 0xb6a388, 1.64), sun, sun.target);
+  if (r.course) {
+    const edge = new T.DirectionalLight(0xcfe6ff, 0.4);
+    edge.position.set(-2, 3, -4);
+    scene.add(edge);
+    scene.fog = new T.Fog(0xb4c8ce, 36, 280);
+  }
   const material = (color, map = null) =>
     new T.MeshLambertMaterial({ color, map });
   const add = (geometry, mat, x, y, z) => {
@@ -153,7 +160,7 @@ export function valleyScene(r, settings) {
     const m = add(new T.PlaneGeometry(w, d), material(color, map), x, y, z);
     m.rotation.x = -Math.PI / 2;
   }
-  surface("sparse_grassDiffuse", 0, 0, 7200, 7200, -0.05, 0xf4ffbe, 7);
+  surface("sparse_grassDiffuse", 0, 0, 7200, 7200, -0.05, 0xffffff, 7);
   const blocks = new Map(),
     cube = new T.BoxGeometry(),
     dummy = new T.Object3D();
@@ -191,23 +198,92 @@ export function valleyScene(r, settings) {
     }
   const loopRoad = new T.Mesh(
     routeRoadGeometry(r.route),
-    material(0xffffff, art.asphalt_02Diffuse?.clone() || null),
+    new T.MeshStandardMaterial({
+      map: art.asphalt_02Diffuse?.clone() || null,
+      roughness: 0.87,
+    }),
   );
   loopRoad.position.y = 0.01;
   loopRoad.receiveShadow = true;
   loopRoad.frustumCulled = false;
   scene.add(loopRoad);
-  const accessLength = Math.abs(r.route.at(0).z) - 480,
-    accessTexture = art.asphalt_02Diffuse?.clone() || null;
-  if (accessTexture) accessTexture.repeat.set(1, accessLength / 12);
-  const accessRoad = new T.Mesh(
-    new T.PlaneGeometry(13.4, accessLength),
-    material(0xffffff, accessTexture),
-  );
-  accessRoad.rotation.x = -Math.PI / 2;
-  accessRoad.position.set(0, 0.01, -(accessLength / 2 + 480));
-  accessRoad.receiveShadow = true;
-  scene.add(accessRoad);
+  const weather = r.course
+    ? climate(
+        scene,
+        dome,
+        r.course.t,
+        settings,
+        r.course.options,
+        loopRoad.material,
+        { color: new T.Color() },
+        [],
+      )
+    : null;
+  for (const offset of [-6.15, -0.14, 0.14, 6.15]) {
+    const edge = Math.abs(offset) > 1;
+    add(
+      routeRoadGeometry(r.route, edge ? 0.085 : 0.065, 8, offset),
+      material(edge ? 0xf5eee0 : 0xffbc2c),
+      0,
+      0.027,
+      0,
+    );
+  }
+  for (let km = 0; km < 15; km++) {
+    const s = km * 1000,
+      marker = s || 24,
+      point = r.route.at(marker),
+      dir = r.route.tangent(marker);
+    const x = point.x - dir.z * 7.95,
+      z = point.z + dir.x * 7.95;
+    const board = document.createElement("canvas");
+    board.width = 512;
+    board.height = 208;
+    const ctx = board.getContext("2d");
+    ctx.fillStyle = "#043d42";
+    ctx.fillRect(0, 0, 512, 208);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 7;
+    ctx.strokeRect(7, 7, 498, 194);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 49px sans-serif";
+    ctx.fillText(region(s).toUpperCase(), 256, 75);
+    ctx.fillStyle = "#ffdf75";
+    ctx.font = "bold 70px sans-serif";
+    ctx.fillText(km ? km + " KM" : "15 KM", 256, 163);
+    const map = new T.CanvasTexture(board);
+    map.colorSpace = T.SRGBColorSpace;
+    const sign = add(
+      new T.PlaneGeometry(2.7, 1.1),
+      new T.MeshBasicMaterial({ map }),
+      x,
+      2,
+      z,
+    );
+    sign.rotation.y = Math.atan2(dir.x, dir.z) + Math.PI;
+    add(
+      new T.CylinderGeometry(0.06, 0.07, 1.54, 8),
+      material(0x989fa1),
+      x,
+      0.77,
+      z,
+    );
+  }
+
+  if (!r.course) {
+    const accessLength = Math.abs(r.route.at(0).z) - 480,
+      accessTexture = art.asphalt_02Diffuse?.clone() || null;
+    if (accessTexture) accessTexture.repeat.set(1, accessLength / 12);
+    const accessRoad = new T.Mesh(
+      new T.PlaneGeometry(13.4, accessLength),
+      material(0xffffff, accessTexture),
+    );
+    accessRoad.rotation.x = -Math.PI / 2;
+    accessRoad.position.set(0, 0.01, -(accessLength / 2 + 480));
+    accessRoad.receiveShadow = true;
+    scene.add(accessRoad);
+  }
   const windows = material(0xffffff, facade());
   const stone =
     art.rock_07?.children.find((o) => o.isMesh)?.geometry.clone() ||
@@ -343,13 +419,15 @@ export function valleyScene(r, settings) {
     water.receiveShadow = true;
     scene.add(water);
   }
-  const wildlife = createValleyWildlife(
-    scene,
-    art.vx_bird,
-    art.vx_monkey,
-    r.monkeyStops,
-    settings.Quality,
-  );
+  const wildlife =
+    !r.course &&
+    createValleyWildlife(
+      scene,
+      art.vx_bird,
+      art.vx_monkey,
+      r.monkeyStops,
+      settings.Quality,
+    );
   for (let [col, items] of blocks) {
     const m = new T.InstancedMesh(
       cube,
@@ -408,7 +486,13 @@ export function valleyScene(r, settings) {
         return inst;
       }),
     );
-    forest.push({ species, layers });
+    const tiles = new Map();
+    for (const tree of species) {
+      const key = Math.floor(tree.x / 128) * 128 + Math.floor(tree.z / 128);
+      if (!tiles.has(key)) tiles.set(key, []);
+      tiles.get(key).push(tree);
+    }
+    forest.push({ tiles, layers });
   }
   r.people.forEach((o, i) => {
     const actor = walker(i);
@@ -423,40 +507,60 @@ export function valleyScene(r, settings) {
       poolMap.dispose();
     },
     update(cam, r, dt, model) {
-      wildlife(cam, dt, r);
-      effects ??= wreckEffects(model, scene);
-      effects(r);
+      if (!r.course) wildlife(cam, dt, r);
+      if (!r.course) {
+        effects ??= wreckEffects(model, scene);
+        effects(r);
+      }
       sun.position.set(r.X + 56, 69, r.Z - 39);
       sun.target.position.set(r.X, 0, r.Z);
       const range = settings.Quality < 2 ? 147 : 280;
       const shrubs = scene.userData.ferns;
       if (shrubs) shrubs.count = 0;
-      for (const { species, layers } of forest) {
+      for (const { tiles, layers } of forest) {
         for (const list of layers) for (const m of list) m.count = 0;
-        for (const o of species) {
-          const distance = Math.hypot(r.X - o.x, r.Z - o.z);
-          if (distance > range) continue;
-          if (shrubs && distance < 61 && shrubs.count < 380) {
-            dummy.rotation.set(0, o.angle, 0);
-            dummy.position.set(o.x + 1, 0, o.z - 1);
-            dummy.scale.setScalar(0.32 + o.angle * 0.09);
-            dummy.updateMatrix();
-            shrubs.setMatrixAt(shrubs.count++, dummy.matrix);
-          }
-          const drop = o.fell
-            ? Math.min(Math.PI / 2, (r.clock - o.fell) ** 2 * 1.63)
-            : 0;
-          dummy.rotation.set(drop, o.angle, 0, "YXZ");
-          dummy.position.set(o.x, 0, o.z);
-          dummy.scale.setScalar(o.h);
-          dummy.updateMatrix();
-          for (const m of layers[
-            distance < (settings.Quality < 2 ? 18 : 44) ? 0 : 1
-          ])
-            m.setMatrixAt(m.count++, dummy.matrix);
-        }
+        for (
+          let x = Math.floor((r.X - range) / 128);
+          x <= Math.floor((r.X + range) / 128);
+          x++
+        )
+          for (
+            let z = Math.floor((r.Z - range) / 128);
+            z <= Math.floor((r.Z + range) / 128);
+            z++
+          )
+            for (const o of tiles.get(x * 128 + z) || []) {
+              const distance = Math.hypot(r.X - o.x, r.Z - o.z);
+              if (distance > range) continue;
+              if (shrubs && distance < 61 && shrubs.count < 380) {
+                dummy.rotation.set(0, o.angle, 0);
+                dummy.position.set(o.x + 1, 0, o.z - 1);
+                dummy.scale.setScalar(0.32 + o.angle * 0.09);
+                dummy.updateMatrix();
+                shrubs.setMatrixAt(shrubs.count++, dummy.matrix);
+              }
+              const drop = o.fell
+                ? Math.min(Math.PI / 2, (r.clock - o.fell) ** 2 * 1.63)
+                : 0;
+              dummy.rotation.set(drop, o.angle, 0, "YXZ");
+              dummy.position.set(o.x, 0, o.z);
+              dummy.scale.setScalar(
+                o.h *
+                  (1 - T.MathUtils.smoothstep(distance, range * 0.68, range)),
+              );
+              dummy.updateMatrix();
+              for (const m of layers[
+                distance < (settings.Quality < 2 ? 18 : 44) ? 0 : 1
+              ])
+                m.setMatrixAt(m.count++, dummy.matrix);
+            }
         for (const list of layers)
-          for (const m of list) m.instanceMatrix.needsUpdate = true;
+          for (const m of list)
+            if (m.count) {
+              m.instanceMatrix.clearUpdateRanges();
+              m.instanceMatrix.addUpdateRange(0, m.count * 16);
+              m.instanceMatrix.needsUpdate = true;
+            }
       }
       if (heroTrees.length) {
         heroTrees.forEach((tree, i) => {
@@ -498,7 +602,7 @@ export function valleyScene(r, settings) {
           );
         }
       }
-      return true;
+      return weather ? weather(cam, r.course, dt) : true;
     },
   };
 }

@@ -190,50 +190,99 @@ export function vehicleStudio(hdr) {
     o.position.set(x, y, z);
     scene.add(o);
   }
+  // One repeated wall texture, including the light falloff and fluted metal panels.
+  const sheet = document.createElement("canvas");
+  sheet.width = sheet.height = 512;
+  const ink = sheet.getContext("2d");
+  const fade = ink.createLinearGradient(0, 0, 0, 512);
+  for (const [y, c] of [
+    [0, "#101826"],
+    [0.47, "#203445"],
+    [0.88, "#0c1827"],
+    [1, "#255265"],
+  ])
+    fade.addColorStop(y, c);
+  ink.fillStyle = fade;
+  ink.fillRect(0, 0, 512, 512);
+  const glow = ink.createRadialGradient(256, 160, 10, 256, 160, 285);
+  glow.addColorStop(0, "#bbecff76");
+  glow.addColorStop(1, "#468cad00");
+  ink.fillStyle = glow;
+  ink.fillRect(0, 0, 512, 512);
+  for (let x = 0; x < 512; x += 16) {
+    ink.fillStyle = "#01061165";
+    ink.fillRect(x, 0, 4, 512);
+    ink.fillStyle = "#bccfe822";
+    ink.fillRect(x + 4, 0, 1, 512);
+  }
+  ink.fillStyle = "#050914";
+  ink.fillRect(0, 0, 12, 512);
+  ink.fillStyle = "#baf4ff";
+  ink.fillRect(78, 160, 356, 6);
+  ink.fillStyle = "#43c7ef";
+  ink.fillRect(18, 485, 476, 3);
+  const map = new T.CanvasTexture(sheet);
+  map.colorSpace = T.SRGBColorSpace;
+  map.wrapS = T.RepeatWrapping;
+  map.repeat.x = 16;
+  const wall = new T.Mesh(
+    new T.CylinderGeometry(12, 12, 6.2, 128, 1, true),
+    new T.MeshBasicMaterial({ map, side: T.BackSide }),
+  );
+  wall.position.y = 3.1;
+  scene.add(wall);
   const floor = new T.Mesh(
-    new T.PlaneGeometry(160, 160),
+    new T.PlaneGeometry(80, 80),
     new T.MeshStandardMaterial({
-      color: 0x20272d,
-      roughness: 0.36,
-      metalness: 0.16,
+      color: 0x101923,
+      roughness: 0.82,
+      metalness: 0.09,
+      envMapIntensity: 0.22,
     }),
   );
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
-  const line = new T.MeshBasicMaterial({ color: 0x637783 });
-  const floorRing = new T.Mesh(new T.RingGeometry(3.79, 3.805, 128), line);
-  floorRing.rotation.x = -Math.PI / 2;
-  floorRing.position.y = 0.009;
-  scene.add(floorRing);
-  const wallMat = new T.MeshStandardMaterial({
-    color: 0x222a34,
-    roughness: 0.88,
-    side: T.BackSide,
-  });
-  const wall = new T.Mesh(
-    new T.CylinderGeometry(14.35, 14.35, 6.2, 96, 1, true),
-    wallMat,
+  const disc = new T.Mesh(
+    new T.CircleGeometry(3.78, 160),
+    new T.MeshStandardMaterial({
+      color: 0x333e4b,
+      roughness: 0.59,
+      metalness: 0.23,
+      envMapIntensity: 0.43,
+    }),
   );
-  wall.position.y = 3.1;
-  scene.add(wall);
-  const softMat = new T.MeshBasicMaterial({ color: 0xc8d2df });
-  const grey = new T.MeshBasicMaterial({ color: 0x354451 });
-  for (let i = 0; i < 12; i++) {
-    const angle = (Math.PI * i) / 6;
-    const g = new T.Group();
-    g.rotateY(angle);
-    const panel = (w, h, r, y, m) => {
-      const part = new T.Mesh(new T.PlaneGeometry(w, h), m);
-      part.position.set(0, y, -r);
-      g.add(part);
-    };
-    panel(6.3, 0.022, 13.88, 0.45, grey);
-    if (i % 3 === 0) {
-      panel(5.7, 0.25, 13.95, 3.52, softMat);
-      panel(5.7, 0.02, 13.95, 3.27, grey);
-    }
-    scene.add(g);
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.003;
+  scene.add(disc);
+  for (const [radius, width, col] of [
+    [3.77, 0.015, 0xb8cedc],
+    [3.82, 0.021, 0x42ceef],
+    [3.94, 0.009, 0x637882],
+    [5.7, 0.018, 0x637882],
+  ]) {
+    const line = new T.Mesh(
+      new T.RingGeometry(radius, radius + width, 160),
+      new T.MeshBasicMaterial({ color: col }),
+    );
+    line.rotation.x = -Math.PI / 2;
+    line.position.y = 0.008;
+    scene.add(line);
   }
+  const ticks = new T.InstancedMesh(
+    new T.PlaneGeometry(0.018, 1),
+    new T.MeshBasicMaterial({ color: 0x7e95a5 }),
+    120,
+  );
+  const mark = new T.Object3D();
+  for (let i = 0; i < 120; i++) {
+    const a = (i * Math.PI) / 60;
+    mark.rotation.set(-Math.PI / 2, a, 0, "YXZ");
+    mark.scale.y = i % 5 ? 0.044 : 0.14;
+    mark.position.set(Math.sin(a) * 3.65, 0.007, Math.cos(a) * 3.65);
+    mark.updateMatrix();
+    ticks.setMatrixAt(i, mark.matrix);
+  }
+  scene.add(ticks);
   return scene;
 }
 
@@ -241,7 +290,7 @@ const roadProbes = new Map();
 // Stable, low-cost roughness-filtered sky/ground probes. These are local
 // artwork, not scene ray tracing or reflections of individual nearby objects.
 export function roadVehicleProbe(track, options, forest) {
-  const phase = options.Time || [5, 4, 3, 3, 5, 2, 1][track];
+  const phase = options.Time || [5, 4, 3, 3, 5, 2, 1, 3][track];
   const key =
     phase === 5
       ? track === 0 || track === 4
@@ -252,7 +301,7 @@ export function roadVehicleProbe(track, options, forest) {
         : [1, 3, 4].includes(phase)
           ? "warm"
           : "day";
-  const trees = forest?.image && [2, 6].includes(track) && key !== "night";
+  const trees = forest?.image && [2, 6, 7].includes(track) && key !== "night";
   const cacheKey = trees ? key + "-forest" : key;
   if (roadProbes.has(cacheKey)) return roadProbes.get(cacheKey);
   const c = document.createElement("canvas");

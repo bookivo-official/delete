@@ -7,9 +7,7 @@ import { ValleyDrive } from "./src/valley-drive.js";
 import { valleyRoute } from "./src/valley-route.js";
 
 function glb(name) {
-  const file = readFileSync(
-    new URL("./public/art/" + name, import.meta.url),
-  );
+  const file = readFileSync(new URL("./public/art/" + name, import.meta.url));
   assert.equal(file.readUInt32LE(0), 0x46546c67);
   assert.equal(file.readUInt32LE(4), 2);
   const jsonLength = file.readUInt32LE(12);
@@ -24,10 +22,17 @@ for (const [file, maxMeshes] of [
   ["vx_log.glb", 3],
 ]) {
   const model = glb(file);
-  assert(model.meshes.length <= maxMeshes, file + " should stay instancing-friendly");
-  assert(statSync(new URL("./public/art/" + file, import.meta.url)).size < 1024 ** 2);
+  assert(
+    model.meshes.length <= maxMeshes,
+    file + " should stay instancing-friendly",
+  );
+  assert(
+    statSync(new URL("./public/art/" + file, import.meta.url)).size < 1024 ** 2,
+  );
 }
-assert(glb("vx_bird.glb").animations.some((clip) => clip.name.includes("Bird_Flap")));
+assert(
+  glb("vx_bird.glb").animations.some((clip) => clip.name.includes("Bird_Flap")),
+);
 assert(
   glb("vx_monkey.glb").animations.some((clip) =>
     clip.name.includes("Macaque_Leap"),
@@ -40,18 +45,19 @@ for (const [file, names] of [
   ["vx_fallen_tree.glb", ["FallenTreeRoot"]],
 ]) {
   const nodes = glb(file).nodes.map((node) => node.name);
-  for (const name of names) assert(nodes.includes(name), file + " missing " + name);
+  for (const name of names)
+    assert(nodes.includes(name), file + " missing " + name);
 }
 let p = defaults(),
   completed = 0;
-for (let i = 0; i < 7; i++) {
+for (let i = 0; i < 8; i++) {
   let t = track(i);
   assert.ok(t.world(t.len).distanceTo(t.world(0)) < 0.001);
   for (let m of [0, 1, 2])
     for (let hz of [30, 60, 120]) {
       let r = new Race(t, m, 2, [0, 1, 3][[30, 60, 120].indexOf(hz)], 7, p);
       let step = 1 / hz;
-      while (!r.done && r.clock < 200) {
+      while (!r.done && r.clock < (i === 7 ? 1200 : 200)) {
         let c = r.me,
           k = t.curveAt(c.s + 6);
         r.step(step, {
@@ -225,3 +231,64 @@ assert(!profile.records[2]);
 console.log(
   "8/25/26-slot migration, 30 launches, snow grip and invalid time checks passed",
 );
+
+assert.equal(track(7).len, 15000);
+for (let id = 0; id < 8; id++) {
+  const r = new Race(track(id), 3, 1, 1, 0, defaults());
+  assert(r.obstacles.length);
+  for (const o of r.obstacles) {
+    for (const hit of [true, false]) {
+      r.clock = 20;
+      r.impact = 0;
+      r.hits = 0;
+      Object.assign(r.me, {
+        s: o.s - 7,
+        v: 40,
+        x: hit ? o.x : -Math.sign(o.x) * 4,
+        side: 0,
+        slide: 0,
+        steer: 0,
+      });
+      for (let i = 0; i < 40; i++) r.step(1 / 120, { gas: true, steer: 0 });
+      assert.equal(r.hits, Number(hit));
+      assert.equal(r.me.s < o.s, hit);
+    }
+  }
+}
+console.log(
+  "Free Drive obstruction and bypass tests passed on all eight tracks",
+);
+
+import { Scene, Group, Vector3 } from "three";
+import { createValleyWildlife } from "./src/valley-wildlife.js";
+{
+  const scene = new Scene(),
+    a = new Vector3(10, 6, 70),
+    b = new Vector3(-10, 6, 70);
+  const tick = createValleyWildlife(
+    scene,
+    new Group(),
+    new Group(),
+    [{ id: 0, a, b }],
+    1,
+  );
+  const bird = scene.getObjectByName("Free-drive bird"),
+    monkey = scene.getObjectByName("Free-drive macaque");
+  let crossed = false,
+    prev = -Infinity,
+    first = false,
+    returned = false;
+  for (let i = 0; i < 60; i++) {
+    tick({ position: new Vector3() }, 0.1, { X: 0, Z: 0, heading: 0 });
+    if (bird.visible) {
+      assert(bird.position.x > prev);
+      prev = bird.position.x;
+      if (prev > 7) crossed = true;
+    } else prev = -Infinity;
+    assert(Math.abs(monkey.position.x) <= 10);
+    if (monkey.position.distanceTo(b) < 0.001) first = true;
+    if (first && monkey.position.distanceTo(a) < 0.001) returned = true;
+  }
+  assert(crossed && returned);
+  console.log("Bird direction and both monkey landings passed");
+}

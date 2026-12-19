@@ -1,3 +1,4 @@
+import { region } from "./valley-route.js";
 import { roads } from "./valley-drive.js";
 import { BLENDER_APEX_ID } from "./fleet.js";
 import { periods, forecasts } from "./climate.js";
@@ -156,7 +157,7 @@ export function menu(page, p, o, id, r, tab) {
                 : row("Goal", "5,000 pts")
           }</div></div><h3>+ ${r.reward.credits} CR &nbsp; + ${r.reward.xp} XP</h3><p>${r.reward.fresh.join(" • ")}</p>`
         : btn("Resume", "Resume", "primary") + btn("Photo", "Photo mode")
-    }${btn("Play", end ? p.settings.AutoCircuit && m < 3 ? "Next circuit: " + names[o.Track] : "Race again" : "Restart", end ? "primary" : "")}${end ? btn("Replay", "Watch replay") + (p.settings.AutoCircuit && m < 3 ? "" : btn("Next Race", "Next race")) : ""}${btn("Garage", "Garage") + btn("Home", "Main menu")}</section></div>`;
+    }${btn("Play", end ? (p.settings.AutoCircuit && m < 3 ? "Next circuit: " + names[o.Track] : "Race again") : "Restart", end ? "primary" : "")}${end ? btn("Replay", "Watch replay") + (p.settings.AutoCircuit && m < 3 ? "" : btn("Next Race", "Next race")) : ""}${btn("Garage", "Garage") + btn("Home", "Main menu")}</section></div>`;
   } else {
     let title = page;
     if (page === "Mode" || page === "Tracks") {
@@ -175,7 +176,7 @@ export function menu(page, p, o, id, r, tab) {
                       "Race the grid",
                       "Beat the clock",
                       "Chain slides • 5,000 pts",
-                      "Cruise without a timer",
+                      "Wildwood 15 • watch for fallen trees",
                       "Explore Pine Valley • damage on",
                     ][i] +
                     "</small></span>",
@@ -225,6 +226,7 @@ export function menu(page, p, o, id, r, tab) {
                           "Hard",
                           "Technical",
                           "Off-road",
+                          "Endurance",
                         ][i]) +
                     "</small></span>",
                   i === o.Track ? "choice selected" : "choice",
@@ -232,6 +234,14 @@ export function menu(page, p, o, id, r, tab) {
               )
               .join("");
       c +=
+        (page === "Mode" && o.Mode < 3
+          ? opt(
+              "AutoCircuit",
+              ["Stay here", "Next map"],
+              s.AutoCircuit,
+              "After each round",
+            )
+          : "") +
         (page === "Mode" && o.Mode === 4
           ? "<p>Explore Pine Valley. Take any road or head into Wildwood beyond town. Repair or press R to return to town with full health.</p>"
           : opt("Time", periods, o.Time) +
@@ -381,19 +391,25 @@ export function menu(page, p, o, id, r, tab) {
 function escapeName(n) {
   return n.replace(/[^a-zA-Z0-9 _-]/g, "");
 }
-function valleyMap() {
+function valleyMap(route) {
   const loop = Array.from({ length: 72 }, (_, i) => {
     const a = (i * Math.PI * 2) / 72;
-    return `${Math.sin(a) * 2350},${-Math.cos(a) * 2040}`;
+    const p = route.at((route.length * i) / 72);
+    return `${-p.x},${-p.z}`;
   }).join(" ");
-  return `<svg class="map valley" viewBox="-3400 -3400 6800 6800"><rect x="-3400" y="-3400" width="6800" height="6800" fill="#153634"/><rect x="-180" y="-140" width="360" height="280" fill="#344856"/>${roads.map((v) => `<path d="M${v} -480V480M-480 ${v}H480" stroke="#abc9c3" stroke-width="12"/>`).join("")}<polyline points="${loop}" fill="none" stroke="#d3c291" stroke-width="20"/><path id="marker" d="M0 -45L29 32 0 19 -29 32Z" fill="#00eaff" stroke="#05141f" stroke-width="8"/></svg>`;
+  return `<svg class="map valley" viewBox="-3400 -3400 6800 6800"><rect x="-3400" y="-3400" width="6800" height="6800" fill="#153634"/><rect x="-180" y="-140" width="360" height="280" fill="#344856"/>${roads.map((v) => `<path d="M${v} -480V480M-480 ${v}H480" stroke="#abc9c3" stroke-width="12"/>`).join("")}<path d="M0 480 V${-route.at(0).z}" stroke="#d3c291" stroke-width="32"/><polygon points="${loop}" fill="none" stroke="#d3c291" stroke-width="47"/><path id="marker" d="M0 -45L29 32 0 19 -29 32Z" fill="#00eaff" stroke="#05141f" stroke-width="8"/></svg>`;
 }
 export function hud(r, p) {
-  return `<div id="hud" class="${p.settings.Touch ? "touch" : ""}"><div id="cockpit"><div class="wheel"><b>VX</b></div></div><div class="streaks"></div><div id="position"></div><div id="timer"></div><div class="tools">${r.open ? btn("Repair", "Repair", "repair") : ""}${btn("Cam", icon("camera"), "square", "Camera") + btn("Paused", icon("pause"), "square", "Pause")}</div><div class="radar">${r.open ? valleyMap() : map(r.t)}</div><div id="speed"></div><div id="notice"></div><div class="pad">${["KeyA", "KeyD", "Space", "ShiftLeft", "KeyS", "KeyW"].map((x, i) => '<button data-key="' + x + '">' + ["◀", "▶", "Drift", "N₂O", "▼", "▲"][i] + "</button>").join("")}</div></div>`;
+  return `<div id="hud" class="${p.settings.Touch || navigator.maxTouchPoints > 0 ? "touch" : ""}"><div id="cockpit"><div class="wheel"><b>VX</b></div></div><div class="streaks"></div><button id="rocket" data-key="Rocket" aria-label="Hold to accelerate and boost" title="Hold to accelerate and boost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 13c2.8-6.1 8-10.7 15-11 0 7-5 12.5-11 15zM8 11H3l3-4 6-1M13 16v5l4-3 1-6M7 17l-3 3m0-4-2 2m6 2-2 2"/><circle cx="16" cy="8" r="2"/></svg></button><div id="position"></div><div id="timer"></div><div class="tools">${r.open ? btn("Repair", "Repair", "repair") : ""}${btn("Cam", icon("camera"), "square", "Camera") + btn("Paused", icon("pause"), "square", "Pause")}</div><div class="radar">${r.open ? valleyMap(r.route) : map(r.t)}</div><div id="speed"></div><div id="notice"></div><div class="pad">${["KeyA", "KeyD", "Space", "ShiftLeft", "KeyS", "KeyW"].map((x, i) => '<button aria-label="' + controls[x] + '" data-key="' + x + '">' + [icon("left"), icon("right"), "Drift", "N₂O", "▼", "▲"][i] + "</button>").join("")}</div></div>`;
 }
 export function display(r, p, view = 0) {
   let hud = document.querySelector("#hud");
   hud.classList.toggle("boost", r.me.boost);
+  hud.style.setProperty(
+    "--charge",
+    Math.round((r.me.nitro / r.me.spec.n) * 100) + "%",
+  );
+  hud.classList.toggle("avoid", !!r.warning);
   hud.classList.toggle("driver", view === 3);
   hud.style.setProperty("--turn", r.me.steer * 58 + "deg");
   let me = r.me,
@@ -409,7 +425,9 @@ export function display(r, p, view = 0) {
     r.open
       ? `<small>${r.zone}</small><strong class="life" style="color:${r.hp <= 10 ? "#ff643f" : "#82ffce"}">${r.hp}%</strong><progress max="100" value="${r.hp}"></progress>`
       : m === 3
-        ? "<small>Free drive</small><h3>" + names[r.track] + "</h3>"
+        ? r.track === 7
+          ? `<small>Wildwood 15 • ${((((me.s % 15000) + 15000) % 15000) / 1000).toFixed(2)} km</small><h3>${region(me.s)}</h3>`
+          : "<small>Free drive</small><h3>" + names[r.track] + "</h3>"
         : `<small>${modes[m]}</small><h3>${m === 0 ? "P" + r.pos + " / " + r.all.length : m === 1 ? "Sector " + Math.min(3, me.cp + 1) : number(Math.floor(r.score + r.bank)) + " PTS"}</h3>${m === 0 ? "LAP " + r.lap + " / " + r.laps : m === 1 ? "GOLD " + time(r.t.targets[0]) : "GOAL 5,000 • " + Math.round(Math.abs(me.slide) * 57.3) + "° • " + r.combo.toFixed(1) + "s"}`,
   );
   set(
@@ -441,34 +459,35 @@ export function display(r, p, view = 0) {
           : r.ttl > 0
             ? r.notice
             : ""
-      : s < 0
-        ? Math.ceil(-s)
-        : s < 0.72
-          ? "GO!"
-          : me.v < -1
-            ? "Wrong way"
-            : r.drifting
-              ? [
-                  "Nice drift",
-                  "Great drift",
-                  "Perfect drift",
-                  "Drift master",
-                  "Drift master",
-                ][r.mult - 1] +
-                " ×" +
-                r.mult +
-                " +" +
-                Math.floor(r.bank)
-              : r.ttl > 0
-                ? r.notice
-                : "",
+      : r.warning ||
+          (s < 0
+            ? Math.ceil(-s)
+            : s < 0.72
+              ? "GO!"
+              : me.v < -1
+                ? "Wrong way"
+                : r.drifting
+                  ? [
+                      "Nice drift",
+                      "Great drift",
+                      "Perfect drift",
+                      "Drift master",
+                      "Drift master",
+                    ][r.mult - 1] +
+                    " ×" +
+                    r.mult +
+                    " +" +
+                    Math.floor(r.bank)
+                  : r.ttl > 0
+                    ? r.notice
+                    : ""),
   );
   if (r.open) {
     document
       .querySelector("#marker")
       .setAttribute(
         "transform",
-        `translate(${-r.X} ${-r.Z}) rotate(${(-r.heading * 180) / Math.PI})`,
+        `translate(${-r.X} ${-r.Z}) rotate(${(-r.heading * 180) / Math.PI}) scale(5)`,
       );
     return;
   }
