@@ -40,8 +40,8 @@ export const btn = (act, txt, cls = "", title = "") =>
 const arrow = (a, k) =>
   btn(a, icon(k), "square", k === "right" ? "Next" : "Previous");
 const number = (n) => n.toLocaleString("en-US");
-const opt = (k, arr, v) =>
-  `<label>${k}<select data-k="${k}">${arr.map((x, i) => `<option value="${i}" ${v === i ? "selected" : ""}>${x}</option>`).join("")}</select></label>`;
+const opt = (k, arr, v, label = k) =>
+  `<label>${label}<select data-k="${k}">${arr.map((x, i) => `<option value="${i}" ${v === i ? "selected" : ""}>${x}</option>`).join("")}</select></label>`;
 const row = (k, v) => `<label>${k}<b>${v}</b></label>`;
 export function map(t) {
   return `<svg class="map" viewBox="0 0 160 160"><polygon points="${t.path}"/><circle cx="${t.map(0)[0]}" cy="${t.map(0)[1]}" r="5"/></svg>`;
@@ -156,7 +156,7 @@ export function menu(page, p, o, id, r, tab) {
                 : row("Goal", "5,000 pts")
           }</div></div><h3>+ ${r.reward.credits} CR &nbsp; + ${r.reward.xp} XP</h3><p>${r.reward.fresh.join(" • ")}</p>`
         : btn("Resume", "Resume", "primary") + btn("Photo", "Photo mode")
-    }${btn("Play", end ? "Race again" : "Restart", end ? "primary" : "")}${end ? btn("Replay", "Watch replay") + btn("Next Race", "Next race") : ""}${btn("Garage", "Garage") + btn("Home", "Main menu")}</section></div>`;
+    }${btn("Play", end ? p.settings.AutoCircuit && m < 3 ? "Next circuit: " + names[o.Track] : "Race again" : "Restart", end ? "primary" : "")}${end ? btn("Replay", "Watch replay") + (p.settings.AutoCircuit && m < 3 ? "" : btn("Next Race", "Next race")) : ""}${btn("Garage", "Garage") + btn("Home", "Main menu")}</section></div>`;
   } else {
     let title = page;
     if (page === "Mode" || page === "Tracks") {
@@ -310,12 +310,20 @@ export function menu(page, p, o, id, r, tab) {
           "WeatherFX",
           "Shadows",
           "Vegetation",
+          "AutoCircuit",
           "Terrain",
           "Distance",
           "Reflections",
           "Particles",
         ]
-          .map((k) => opt(k, ["Off", "On"], s[k]))
+          .map((k) =>
+            opt(
+              k,
+              ["Off", "On"],
+              s[k],
+              k === "AutoCircuit" ? "Auto circuit after race" : k,
+            ),
+          )
           .join("") +
         btn("Controls", "Controls") +
         btn("Limit", s.Limit + " FPS") +
@@ -374,7 +382,11 @@ function escapeName(n) {
   return n.replace(/[^a-zA-Z0-9 _-]/g, "");
 }
 function valleyMap() {
-  return `<svg class="map valley" viewBox="-480 -480 960 960"><rect x="-480" y="-480" width="960" height="960" fill="#153634"/><rect x="-180" y="-140" width="360" height="280" fill="#344856"/>${roads.map((v) => `<path d="M${v} -480V480M-480 ${v}H480" stroke="#abc9c3" stroke-width="12"/>`).join("")}<path id="marker" d="M0 -45L29 32 0 19 -29 32Z" fill="#00eaff" stroke="#05141f" stroke-width="8"/></svg>`;
+  const loop = Array.from({ length: 72 }, (_, i) => {
+    const a = (i * Math.PI * 2) / 72;
+    return `${Math.sin(a) * 2350},${-Math.cos(a) * 2040}`;
+  }).join(" ");
+  return `<svg class="map valley" viewBox="-3400 -3400 6800 6800"><rect x="-3400" y="-3400" width="6800" height="6800" fill="#153634"/><rect x="-180" y="-140" width="360" height="280" fill="#344856"/>${roads.map((v) => `<path d="M${v} -480V480M-480 ${v}H480" stroke="#abc9c3" stroke-width="12"/>`).join("")}<polyline points="${loop}" fill="none" stroke="#d3c291" stroke-width="20"/><path id="marker" d="M0 -45L29 32 0 19 -29 32Z" fill="#00eaff" stroke="#05141f" stroke-width="8"/></svg>`;
 }
 export function hud(r, p) {
   return `<div id="hud" class="${p.settings.Touch ? "touch" : ""}"><div id="cockpit"><div class="wheel"><b>VX</b></div></div><div class="streaks"></div><div id="position"></div><div id="timer"></div><div class="tools">${r.open ? btn("Repair", "Repair", "repair") : ""}${btn("Cam", icon("camera"), "square", "Camera") + btn("Paused", icon("pause"), "square", "Pause")}</div><div class="radar">${r.open ? valleyMap() : map(r.t)}</div><div id="speed"></div><div id="notice"></div><div class="pad">${["KeyA", "KeyD", "Space", "ShiftLeft", "KeyS", "KeyW"].map((x, i) => '<button data-key="' + x + '">' + ["◀", "▶", "Drift", "N₂O", "▼", "▲"][i] + "</button>").join("")}</div></div>`;

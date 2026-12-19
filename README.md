@@ -16,11 +16,11 @@ python3 -m http.server 3000 --bind 127.0.0.1 --directory dist
 
 Visit [the game](http://127.0.0.1:3000/) in an up-to-date WebGL 2 browser with hardware acceleration. Stop the server with Ctrl+C. On Windows, the equivalent Python launcher is `py -3`. The checked-in `Velocity-X.html` is the previous offline edition (the original all-Blender pass). For current mountain materials and close-range forest detail, use the checked-in `dist` build or run `npm ci` and `npm run build` to regenerate the current standalone `Velocity-X.html`. The generated file embeds the models, shaders, fonts, sounds, textures and notices. If a browser blocks opening it locally, use the server above. Keep the same browser, scheme, host and port for access to the same saved progress.
 
-1. Select **Game mode** and choose Circuit, Time Attack, Drift Challenge, Free Drive or Open World. In Circuit, set difficulty, laps, rivals, Elite performance and class. Confirm.
+1. Select **Game mode** and choose Circuit, Time Attack, Drift Challenge, Free Drive or Open World. In Circuit, set difficulty, laps, rivals, Elite performance and class. Confirm. Pine Valley free drive includes a connected 15 km scenic loop linked to the existing town streets.
 2. Select **Track**, choose time and weather, then confirm. Finish any competitive event to unlock Midnight Industrial.
 3. Open **Garage**. Filter by class, browse with the arrows, drag the vehicle to rotate, and scroll to zoom. **Test drive** lets you try a locked car in Free Drive. **Style** is free. **Tune** spends credits on owned vehicles. Scroll within the garage panel to see all options.
 4. **Play** starts the selected event. Circuit awards placement, Time Attack records valid best laps and ghosts, Drift Challenge scores chained slides. Free Drive has no finish or reward. **Watch replay** on the results screen plays up to the last 40 seconds. Cycle the shot and playback speed or exit with Escape.
-5. Use **Career** for progress and **Records** for best times and history. Saves use browser local storage under velocityX.v1, including migration from the earlier eight-car version. Clearing site data or resetting progress removes local progress.
+5. Use **Career** for progress and **Records** for best times and history. Enable **Auto circuit after race** in Settings to advance the selected circuit after each completed competitive round. The local music panel can hide its video while audio keeps playing; its playlist and playback behavior are unchanged. Saves use browser local storage under velocityX.v1, including migration from the earlier eight-car version. Clearing site data or resetting progress removes local progress.
 
 ## Driving
 
@@ -38,7 +38,7 @@ Release nitro while moving to recharge. Recovery invalidates a Time Attack recor
 
 ## Development
 
-Use Node 22.12+ or 24 and npm. We tested Node 24.22.3. The bundled art is ready to use. Blender is only needed to repeat the optional model conversion in tools/prepare.py with the original source files.
+Use Node 22.12+ or 24 and npm. The bundled art is ready to use. To regenerate the original free-drive bird, macaque, tree, fallen-tree and log models with Blender 5.3+, run `blender --background --python tools/blender-wildlife.py`.
 
 ```sh
 npm ci
@@ -62,7 +62,8 @@ Serve the complete contents of dist at a single static root. Preserve assets, ar
 ## Project map
 
 - src/fleet.js, data.js and race.js define specs, progression, records, opponents and driving.
-- src/track.js, world.js, nature.js and climate.js define circuits, scenery and weather.
+- src/track.js, valley-route.js, world.js, nature.js and climate.js define circuits, scenery and weather.
+- src/valley-wildlife.js animates Blender-made birds and macaques; the free-drive tree and log assets are instanced for low draw-call overhead.
 - src/car.js, assets.js and render.js build the models, cache assets, manage cameras and release GPU objects.
 - src/main.js, ui.js, style.css, audio.js and replay.js handle controls, screens and playback.
 - [Asset register](public/ASSETS.md) covers sources, credits, modifications and the full reference-to-substitute mapping. Retain the third-party licenses when sharing this game.

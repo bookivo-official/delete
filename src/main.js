@@ -23,7 +23,7 @@ import {
   perspective,
   resetOrbit,
 } from "./render.js";
-import { track, clamp } from "./track.js";
+import { track, clamp, nextTrack } from "./track.js";
 import { ValleyDrive } from "./valley-drive.js";
 import { Race, MAX_RIVALS } from "./race.js";
 import * as audio from "./audio.js";
@@ -187,7 +187,8 @@ function action(a) {
   }
   if (["Play", "Test", "Next Race"].includes(a)) {
     let test = a === "Test" || (a === "Play" && r?.test);
-    if (a === "Next Race") o.Track = (o.Track + 1) % names.length;
+    if (a === "Next Race" && !p.settings.AutoCircuit)
+      o.Track = nextTrack(o.Track, names.length);
     if (!test && !p.owned.includes(id)) return go("Garage");
     if (!test) {
       p.car = id;
@@ -526,6 +527,8 @@ function update(dt, cmd) {
     r.say((delta > 0 ? "+" : "") + delta.toFixed(2) + " s");
   }
   if (r.done) {
+    if (!r.open && r.mode < 3)
+      o.Track = nextTrack(r.track, names.length, p.settings.AutoCircuit);
     r.reward = reward(p, r);
     save(p);
     audio.tone(240, 0.7, r.pos === 1 ? 960 : 90);

@@ -1,7 +1,47 @@
 import assert from "node:assert/strict";
-import { track } from "./src/track.js";
+import { readFileSync, statSync } from "node:fs";
+import { track, nextTrack } from "./src/track.js";
 import { Race } from "./src/race.js";
 import { cars, defaults, stats, reward, load, key } from "./src/data.js";
+import { ValleyDrive } from "./src/valley-drive.js";
+import { valleyRoute } from "./src/valley-route.js";
+
+function glb(name) {
+  const file = readFileSync(
+    new URL("./public/art/" + name, import.meta.url),
+  );
+  assert.equal(file.readUInt32LE(0), 0x46546c67);
+  assert.equal(file.readUInt32LE(4), 2);
+  const jsonLength = file.readUInt32LE(12);
+  return JSON.parse(file.toString("utf8", 20, 20 + jsonLength));
+}
+
+for (const [file, maxMeshes] of [
+  ["vx_bird.glb", 15],
+  ["vx_monkey.glb", 22],
+  ["vx_tree.glb", 6],
+  ["vx_fallen_tree.glb", 4],
+  ["vx_log.glb", 3],
+]) {
+  const model = glb(file);
+  assert(model.meshes.length <= maxMeshes, file + " should stay instancing-friendly");
+  assert(statSync(new URL("./public/art/" + file, import.meta.url)).size < 1024 ** 2);
+}
+assert(glb("vx_bird.glb").animations.some((clip) => clip.name.includes("Bird_Flap")));
+assert(
+  glb("vx_monkey.glb").animations.some((clip) =>
+    clip.name.includes("Macaque_Leap"),
+  ),
+);
+for (const [file, names] of [
+  ["vx_bird.glb", ["Wing_L", "Wing_R"]],
+  ["vx_monkey.glb", ["Arm_L", "Arm_R"]],
+  ["vx_tree.glb", ["PineTreeRoot"]],
+  ["vx_fallen_tree.glb", ["FallenTreeRoot"]],
+]) {
+  const nodes = glb(file).nodes.map((node) => node.name);
+  for (const name of names) assert(nodes.includes(name), file + " missing " + name);
+}
 let p = defaults(),
   completed = 0;
 for (let i = 0; i < 7; i++) {
@@ -151,6 +191,30 @@ for (const version of [2, 3]) {
   if (version === 3) assert.equal(next.styles[25].paint, 9);
 }
 let profile = defaults();
+assert.equal(profile.settings.AutoCircuit, 0);
+assert.equal(nextTrack(2, 7, false), 2);
+assert.equal(nextTrack(2, 7, true), 3);
+assert.equal(nextTrack(6, 7, true), 0);
+const scenicRoute = valleyRoute();
+assert.equal(scenicRoute.length, 15000);
+assert.ok(Math.abs(scenicRoute.curve.getLength() - 15000) < 1);
+assert.ok(scenicRoute.at(0).distanceTo(scenicRoute.at(15000)) < 0.001);
+const openDrive = new ValleyDrive(profile);
+assert(openDrive.onRoute(0, openDrive.route.at(0).z));
+assert(openDrive.scenery.some((item) => item.type === "heroTree"));
+assert(openDrive.scenery.some((item) => item.type === "log"));
+assert(openDrive.scenery.some((item) => item.type === "fallen"));
+assert(openDrive.monkeyStops.length > 10);
+assert(openDrive.ponds.length > 5);
+const log = openDrive.scenery.find((item) => item.type === "log");
+openDrive.heading = log.angle - Math.PI / 2;
+openDrive.X = log.x - Math.sin(openDrive.heading) * 4;
+openDrive.Z = log.z - Math.cos(openDrive.heading) * 4;
+openDrive.me.v = 12;
+openDrive.step(0.25, {});
+assert(openDrive.hits > 0 && openDrive.hp < 100);
+assert.equal(openDrive.sound, "log");
+assert.equal(log.fell, undefined);
 let resetLap = new Race(track(2), 1, 1, 1, 0, profile);
 resetLap.reset();
 while (!resetLap.done && resetLap.clock < 150)

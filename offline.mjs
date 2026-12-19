@@ -19,7 +19,7 @@ for (const name of readdirSync("dist/art")) {
     readFileSync("dist/art/" + name).toString("base64");
 }
 const offline = html
-  .replace("const base='./music/'", "const base='./dist/music/'")
+  .replaceAll('new URL("./music/video', 'new URL("./dist/music/video')
   .replace(
     "<head>",
     () => "<head><script>window.VXpack=" + JSON.stringify(pack) + "</script>",

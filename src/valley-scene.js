@@ -4,6 +4,8 @@ import { art } from "./assets.js";
 import { skyline, photoCrown } from "./valley.js";
 import { blenderTree, blenderDetailedTree } from "./nature.js";
 import { wreckEffects, glowMap } from "./wreck.js";
+import { createValleyWildlife } from "./valley-wildlife.js";
+import { routeRoadGeometry } from "./valley-route.js";
 
 function facade() {
   const c = document.createElement("canvas");
@@ -151,7 +153,7 @@ export function valleyScene(r, settings) {
     const m = add(new T.PlaneGeometry(w, d), material(color, map), x, y, z);
     m.rotation.x = -Math.PI / 2;
   }
-  surface("sparse_grassDiffuse", 0, 0, 1600, 1600, -0.05, 0xf4ffbe, 7);
+  surface("sparse_grassDiffuse", 0, 0, 7200, 7200, -0.05, 0xf4ffbe, 7);
   const blocks = new Map(),
     cube = new T.BoxGeometry(),
     dummy = new T.Object3D();
@@ -187,6 +189,25 @@ export function valleyScene(r, settings) {
               lane(v + k * 1.02, 0.028, q + 9.6 * s, 0.57, 0.01, 2.4, 0xe5e1d3);
       }
     }
+  const loopRoad = new T.Mesh(
+    routeRoadGeometry(r.route),
+    material(0xffffff, art.asphalt_02Diffuse?.clone() || null),
+  );
+  loopRoad.position.y = 0.01;
+  loopRoad.receiveShadow = true;
+  loopRoad.frustumCulled = false;
+  scene.add(loopRoad);
+  const accessLength = Math.abs(r.route.at(0).z) - 480,
+    accessTexture = art.asphalt_02Diffuse?.clone() || null;
+  if (accessTexture) accessTexture.repeat.set(1, accessLength / 12);
+  const accessRoad = new T.Mesh(
+    new T.PlaneGeometry(13.4, accessLength),
+    material(0xffffff, accessTexture),
+  );
+  accessRoad.rotation.x = -Math.PI / 2;
+  accessRoad.position.set(0, 0.01, -(accessLength / 2 + 480));
+  accessRoad.receiveShadow = true;
+  scene.add(accessRoad);
   const windows = material(0xffffff, facade());
   const stone =
     art.rock_07?.children.find((o) => o.isMesh)?.geometry.clone() ||
@@ -197,6 +218,8 @@ export function valleyScene(r, settings) {
   const rockmat = material(0x928c82, art.rock_07Map);
   const moving = [],
     trees = [],
+    logs = [],
+    heroTrees = [],
     poolMap = glowMap(),
     poolGeo = new T.PlaneGeometry(7, 9),
     poolMat = new T.MeshBasicMaterial({
@@ -217,6 +240,8 @@ export function valleyScene(r, settings) {
         for (let j = -8; j <= 8; j += 4)
           box(0x738995, x + side * (w + 0.18), 1.55, z + j, 0.18, 2.57, 3.35);
     } else if (o.type === "tree") trees.push(o);
+    else if (o.type === "heroTree") heroTrees.push(o);
+    else if (o.type === "log" || o.type === "fallen") logs.push(o);
     else if (o.type === "rock") {
       const m = add(stone, rockmat, x, 0.05, z);
       m.scale.setScalar(o.r * 1.34);
@@ -248,6 +273,83 @@ export function valleyScene(r, settings) {
       moving.push({ o, root, glow });
     }
   }
+  const placeAsset = (asset, objects) => {
+    if (!asset || !objects.length) return [];
+    asset.updateMatrixWorld(true);
+    const parts = [];
+    asset.traverse((source) => {
+      if (!source.isMesh) return;
+      const geometry = source.geometry.clone();
+      geometry.applyMatrix4(source.matrixWorld);
+      const mat = Array.isArray(source.material)
+        ? source.material.map((entry) => entry.clone())
+        : source.material.clone();
+      const mesh = new T.InstancedMesh(geometry, mat, objects.length);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      parts.push(mesh);
+    });
+    objects.forEach((object, i) => {
+      dummy.position.set(object.x, 0, object.z);
+      dummy.rotation.set(0, object.angle || 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      for (const mesh of parts) mesh.setMatrixAt(i, dummy.matrix);
+    });
+    for (const mesh of parts) mesh.instanceMatrix.needsUpdate = true;
+    return parts;
+  };
+  const heroTreeInstances = placeAsset(art.vx_tree, heroTrees),
+    fallenTrees = logs.filter((log) => log.type === "fallen");
+  placeAsset(art.vx_fallen_tree, fallenTrees);
+  if (art.vx_log && logs.length) {
+    const instances = [];
+    art.vx_log.updateMatrixWorld(true);
+    art.vx_log.traverse((source) => {
+      if (!source.isMesh) return;
+      const geometry = source.geometry.clone();
+      geometry.applyMatrix4(source.matrixWorld);
+      const mat = source.material.clone();
+      if (geometry.getAttribute("color")) mat.vertexColors = true;
+      const mesh = new T.InstancedMesh(geometry, mat, logs.length);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      instances.push(mesh);
+    });
+    const onlyLogs = logs.filter((log) => log.type === "log");
+    for (const mesh of instances) {
+      mesh.count = onlyLogs.length;
+    }
+    onlyLogs.forEach((log, i) => {
+      dummy.position.set(log.x, 0, log.z);
+      dummy.rotation.set(0, log.angle, 0);
+      dummy.updateMatrix();
+      for (const mesh of instances) mesh.setMatrixAt(i, dummy.matrix);
+    });
+    for (const mesh of instances) mesh.instanceMatrix.needsUpdate = true;
+  }
+  const pondMaterial = new T.MeshLambertMaterial({
+    color: 0x356d77,
+    transparent: true,
+    opacity: 0.84,
+    depthWrite: true,
+  });
+  for (const pond of r.ponds) {
+    const water = new T.Mesh(new T.CircleGeometry(pond.r, 36), pondMaterial);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(pond.x, -0.025, pond.z);
+    water.receiveShadow = true;
+    scene.add(water);
+  }
+  const wildlife = createValleyWildlife(
+    scene,
+    art.vx_bird,
+    art.vx_monkey,
+    r.monkeyStops,
+    settings.Quality,
+  );
   for (let [col, items] of blocks) {
     const m = new T.InstancedMesh(
       cube,
@@ -321,6 +423,7 @@ export function valleyScene(r, settings) {
       poolMap.dispose();
     },
     update(cam, r, dt, model) {
+      wildlife(cam, dt, r);
       effects ??= wreckEffects(model, scene);
       effects(r);
       sun.position.set(r.X + 56, 69, r.Z - 39);
@@ -354,6 +457,20 @@ export function valleyScene(r, settings) {
         }
         for (const list of layers)
           for (const m of list) m.instanceMatrix.needsUpdate = true;
+      }
+      if (heroTrees.length) {
+        heroTrees.forEach((tree, i) => {
+          const drop = tree.fell
+            ? Math.min(Math.PI / 2, (r.clock - tree.fell) ** 2 * 1.63)
+            : 0;
+          dummy.rotation.set(drop, tree.angle, 0, "YXZ");
+          dummy.position.set(tree.x, 0, tree.z);
+          dummy.updateMatrix();
+          for (const mesh of heroTreeInstances)
+            mesh.setMatrixAt(i, dummy.matrix);
+        });
+        for (const mesh of heroTreeInstances)
+          mesh.instanceMatrix.needsUpdate = true;
       }
       if (shrubs) shrubs.instanceMatrix.needsUpdate = true;
       for (const { o, root, parts, glow } of moving) {

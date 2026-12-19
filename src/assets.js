@@ -20,14 +20,17 @@ export const source = (name) =>
           ? "?v=elite5"
           : name === "vx_forest_detail.glb"
             ? "?v=close-forest1"
-            : name.startsWith("vx_")
-              ? "?v=blender-fleet1"
+            : ["vx_bird.glb", "vx_monkey.glb", "vx_log.glb", "vx_tree.glb", "vx_fallen_tree.glb"].includes(name)
+              ? "?v=wildlife1"
+              : name.startsWith("vx_")
+                ? "?v=blender-fleet1"
               : "");
 const cache = new Map();
 async function load(name) {
   const [key, ext] = name.split(".");
   let file = await loaders[ext].loadAsync(source(name));
   if (ext === "glb") {
+    file.scene.userData.animations = file.animations;
     file = file.scene;
     file.updateMatrixWorld();
   } else {
@@ -106,7 +109,15 @@ export async function prepare(
           "asphalt_02nor_gl.webp",
           ...vehicleFiles(cars, quality),
         ];
-  if (open) list.push("walkers.glb");
+  if (open)
+    list.push(
+      "walkers.glb",
+      "vx_bird.glb",
+      "vx_monkey.glb",
+      "vx_log.glb",
+      "vx_tree.glb",
+      "vx_fallen_tree.glb",
+    );
   if ([1, 2, 3, 5, 6].includes(id))
     list.push(
       "rock_07.glb",

@@ -144,6 +144,7 @@ export function defaults() {
       Music: 20,
       Effects: 60,
       Sound: 1,
+      AutoCircuit: 0,
       Touch: 0,
       Ghost: 1,
       Bindings: {},

@@ -238,7 +238,7 @@ export function update(s, r, view) {
 export function collision(type, strength) {
   if (!ctx) return;
   const blast = type === "blast",
-    wood = type === "tree";
+    wood = type === "tree" || type === "log";
   const length = blast ? 1.75 : wood ? 0.58 : 0.34;
   const samples = ctx.createBuffer(
     1,

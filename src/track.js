@@ -105,7 +105,9 @@ const shapes = [
   ],
 ];
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
-  mix = (a, b, t) => a + (b - a) * t;
+  mix = (a, b, t) => a + (b - a) * t,
+  nextTrack = (id, count, enabled = true) =>
+    enabled ? (id + 1) % count : id;
 export function track(id) {
   let shape = shapes[id],
     curve = new T.CatmullRomCurve3(
