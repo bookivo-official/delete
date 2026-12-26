@@ -145,7 +145,8 @@ export function defaults() {
       Music: 20,
       Effects: 60,
       Sound: 1,
-      AutoCircuit: 0,
+      AutoCircuit: 1,
+      AutoStartVersion: 1,
       Touch: 0,
       Ghost: 1,
       Bindings: {},
@@ -191,6 +192,7 @@ export function load() {
         settings: {
           ...d.settings,
           ...s.settings,
+          AutoCircuit: s.settings.AutoStartVersion ? s.settings.AutoCircuit : 1,
           Quality: Math.min(4, s.settings.Quality + (s.version === 1 ? 1 : 0)),
         },
       };

@@ -197,7 +197,11 @@ for (const version of [2, 3]) {
   if (version === 3) assert.equal(next.styles[25].paint, 9);
 }
 let profile = defaults();
-assert.equal(profile.settings.AutoCircuit, 0);
+assert.equal(profile.settings.AutoCircuit, 1);
+const optOut = defaults();
+optOut.settings.AutoCircuit = 0;
+global.localStorage = { getItem: () => JSON.stringify(optOut) };
+assert.equal(load().settings.AutoCircuit, 0);
 assert.equal(nextTrack(2, 7, false), 2);
 assert.equal(nextTrack(2, 7, true), 3);
 assert.equal(nextTrack(6, 7, true), 0);

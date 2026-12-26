@@ -169,7 +169,7 @@ try {
       await p.locator("[data-a=Play]").innerText(),
       /Midnight Neon City/i,
     );
-    await go("Play");
+    assert.equal(await p.locator("#stop-advance").count(), 1);
     await p.waitForSelector("#hud", { state: "attached", timeout: 90000 });
     assert.equal(await p.evaluate(() => qa.r.track), 0);
     console.log(

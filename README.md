@@ -10,7 +10,7 @@ An original single-player WebGL 2 arcade racer. Choose from 30 fictional cars, e
 
 **Phones** • Touch controls appear automatically. Hold the upper-left rocket to accelerate and engage nitro as speed builds. Release to stop boosting. Use the bottom arrows to steer and the pedals to brake and accelerate. A WebGL 2 browser is required.
 
-**Wildwood 15** • Choose Free Drive to start on the 15 km loop. Watch for passing directions near logs and fallen trees. The track selector also offers Wildwood for timed events with the road clear. In a competitive mode select **After each round → Next map** to rotate through the eight circuits.
+**Wildwood 15** • Choose Free Drive to start on the 15 km loop. Watch for passing directions near logs and fallen trees. The track selector also offers Wildwood for timed events with the road clear. In a competitive mode select **After each round → Auto-start next map** to rotate through the eight circuits.
 
 ## Play
 
@@ -26,7 +26,7 @@ Visit [the game](http://127.0.0.1:3000/) in an up-to-date WebGL 2 browser with h
 2. Select **Track**, choose time and weather, then confirm. Finish any competitive event to unlock Midnight Industrial.
 3. Open **Garage**. Filter by class, browse with the arrows, drag the vehicle to rotate, and scroll to zoom. **Test drive** lets you try a locked car in Free Drive. **Style** is free. **Tune** spends credits on owned vehicles. Scroll within the garage panel to see all options.
 4. **Play** starts the selected event. Circuit awards placement, Time Attack records valid best laps and ghosts, Drift Challenge scores chained slides. Free Drive has no finish or reward. **Watch replay** on the results screen plays up to the last 40 seconds. Cycle the shot and playback speed or exit with Escape.
-5. Use **Career** for progress and **Records** for best times and history. Enable **Auto circuit after race** in Settings to advance the selected circuit after each completed competitive round. Open the note at the top right. YouTube accepts embeddable video and playlist URLs and may show ads. Choose Library for the 17 bundled tracks. Tap the camera icon to keep listening with the video hidden. Saves use browser local storage under velocityX.v1, including migration from the earlier eight-car version. Clearing site data or resetting progress removes local progress.
+5. Use **Career** for progress and **Records** for best times and history. The next map starts automatically five seconds after a competitive round. Cancel on Results or disable **Auto-start next map** in Settings. Open the note at the top right. YouTube accepts embeddable video and playlist URLs and may show ads. Choose Library for the 17 bundled tracks. Tap the camera icon to keep listening with the video hidden. Saves use browser local storage under velocityX.v1, including migration from the earlier eight-car version. Clearing site data or resetting progress removes local progress.
 
 ## Driving
 

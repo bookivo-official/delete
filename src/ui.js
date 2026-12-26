@@ -237,7 +237,7 @@ export function menu(page, p, o, id, r, tab) {
         (page === "Mode" && o.Mode < 3
           ? opt(
               "AutoCircuit",
-              ["Stay here", "Next map"],
+              ["Stay here", "Auto-start next map"],
               s.AutoCircuit,
               "After each round",
             )
@@ -331,7 +331,7 @@ export function menu(page, p, o, id, r, tab) {
               k,
               ["Off", "On"],
               s[k],
-              k === "AutoCircuit" ? "Auto circuit after race" : k,
+              k === "AutoCircuit" ? "Auto-start next map" : k,
             ),
           )
           .join("") +

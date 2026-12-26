@@ -121,7 +121,30 @@ function showGarage() {
       showroom(selected, p);
   });
 }
+let advanceTimer;
+function cancelAdvance() {
+  clearInterval(advanceTimer);
+  ui.querySelector("#stop-advance")?.remove();
+}
+function scheduleAdvance() {
+  if (!p.settings.AutoCircuit || r.open || r.mode >= 3) return;
+  const stop = document.createElement("button");
+  stop.id = "stop-advance";
+  stop.onclick = cancelAdvance;
+  ui.querySelector('[data-a="Play"]').after(stop);
+  let left = 5;
+  const label = () =>
+    (stop.textContent = "Auto-start in " + left + "s · Cancel");
+  label();
+  advanceTimer = setInterval(() => {
+    if (document.hidden || busy || page !== "Results") return;
+    if (--left > 0) return label();
+    cancelAdvance();
+    action("Play");
+  }, 1000);
+}
 function go(next) {
+  cancelAdvance();
   if (next !== "Photo") document.querySelector("canvas").style.filter = "none";
   keys = {};
   binding = null;
@@ -196,6 +219,7 @@ function action(a) {
     if (a === "Next Race" && !p.settings.AutoCircuit)
       o.Track = nextTrack(o.Track, names.length);
     if (!test && !p.owned.includes(id)) return go("Garage");
+    cancelAdvance();
     if (!test) {
       p.car = id;
       save(p);
@@ -551,6 +575,7 @@ function update(dt, cmd) {
     save(p);
     audio.tone(240, 0.7, r.pos === 1 ? 960 : 90);
     go("Results");
+    scheduleAdvance();
   } else display(r, p, perspective());
 }
 document.addEventListener("visibilitychange", () => {
