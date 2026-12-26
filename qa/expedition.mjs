@@ -49,6 +49,26 @@ try {
   await frame("vxmobile");
   await p.setViewportSize({ width: 1040, height: 600 });
   await click("summary");
+  await p.route("https://www.youtube.com/embed/**", (route) =>
+    route.fulfill({ body: "", contentType: "text/html" }),
+  );
+  for (const [link, path] of [
+    ["https://youtu.be/XO8wew38VM8", "XO8wew38VM8"],
+    [
+      "https://www.youtube.com/playlist?list=PL123456",
+      "videoseries?list=PL123456",
+    ],
+  ]) {
+    await p.locator("#vx-url").fill(link);
+    await click("#vx-stream button");
+    assert(
+      (await p.locator("#vx-frame iframe").getAttribute("src")).includes(
+        "/embed/" + path,
+      ),
+    );
+  }
+  await click("#vx-lib");
+  assert.equal(await p.locator("#vx-list option").count(), 17);
   await click("#vx-play");
   const wait = () =>
     p.waitForFunction(
@@ -76,9 +96,9 @@ try {
   await click("#vx-loop");
   assert(await p.locator("video").evaluate((v) => v.loop));
   await click("#vx-loop");
-  for (let i of [5, 1, 2, 3, 4, 5, 1]) {
+  for (let i of [17, ...Array.from({ length: 17 }, (_, i) => i + 1), 1]) {
     await click(
-      i === 5 && (await p.locator("#vx-track").textContent()) === "01 / 05"
+      i === 17 && (await p.locator("#vx-track").textContent()) === "01 / 17"
         ? "#vx-prev"
         : "#vx-next",
     );

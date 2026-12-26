@@ -15,12 +15,17 @@ export function skyline(dome, route) {
   dome.renderOrder = -100;
   const mist = { value: new T.Color() },
     sun = { value: new T.Vector3() };
+  const offset = { value: new T.Vector2() };
   const haze = { value: 0 },
     glow = { value: 0 },
     daylight = { value: 1 };
+  dome.onBeforeRender = () =>
+    offset.value
+      .set(dome.position.x, dome.position.z)
+      .multiplyScalar(route === 7 ? 1 / 14000 : 1 / 9500);
   mat.customProgramCacheKey = () => "valley:" + route;
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { mist, sun, haze, glow, daylight });
+    Object.assign(shader.uniforms, { mist, sun, haze, glow, daylight, offset });
     shader.vertexShader =
       "varying vec3 vxRay;\n" +
       shader.vertexShader.replace(
@@ -28,14 +33,19 @@ export function skyline(dome, route) {
         "#include <begin_vertex>\nvxRay = position;",
       );
     shader.fragmentShader =
-      "varying vec3 vxRay; uniform vec3 mist,sun; uniform float haze,glow,daylight;\n" +
+      "varying vec3 vxRay; uniform vec2 offset; uniform vec3 mist,sun; uniform float haze,glow,daylight;\n" +
       shader.fragmentShader.replace(
         "#include <map_fragment>",
         `
-        vec3 dir = normalize(vxRay);
+        // Translate the eye within a distant mountain sphere for subtle parallax.
+        vec3 ray=normalize(vxRay);
+        vec3 eye=vec3(offset.x,0.,offset.y);
+        float proj=dot(ray,eye);
+        vec3 dir=normalize(eye+ray*(sqrt(max(.001,1.-dot(eye,eye)+proj*proj))-proj));
         float lon = atan(dir.x, dir.z) / 6.2831853;
         float u = 1.0 - abs(2.0 * fract(lon + ${route === 2 ? "0.64" : "0.41"}) - 1.0);
         float v = asin(clamp(dir.y, -1.0, 1.0)) * ${route === 6 ? "1.48 + .29" : "1.52 + .31"};
+        v += .014*sin(4.*dir.x+3.*dir.z)*offset.y;
         vec3 rgb = texture2D(map, vec2(clamp(u,.002,.998), clamp(v,.008,.992))).rgb;
         rgb = mix(rgb,vec3(.048,.161,.304),smoothstep(.91,1.21,v));
         rgb = mix(rgb,vec3(.034,.058,.047),1.0-smoothstep(-.02,.20,v));
