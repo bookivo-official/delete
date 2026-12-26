@@ -1526,3 +1526,51 @@ header {
 #vx-stream small {
   color: #b3d3e8;
 }
+#vx-music.mini[open] {
+  width: 44px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: visible;
+  border-color: var(--cyan);
+}
+#vx-music.mini summary span,
+#vx-music.mini #vx-tabs,
+#vx-music.mini #vx-stream > :not(#vx-frame) {
+  display: none;
+}
+#vx-music.mini summary svg {
+  color: var(--cyan);
+}
+#vx-music.mini #vx-frame {
+  position: absolute;
+  right: 0;
+  top: 52px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #061322;
+  box-shadow: 0 5px 21px #0007;
+  border: 1px solid #277087;
+}
+#vx-music.mini #vx-frame:before {
+  content: "VELOCITY X";
+  display: block;
+  color: #55edff;
+  font:
+    italic 900 12px Orbitron,
+    sans-serif;
+  line-height: 24px;
+  text-align: center;
+  letter-spacing: 2px;
+}
+#vx-music.mini iframe {
+  display: block;
+  width: 200px;
+  height: 200px;
+  margin: 0;
+}
+@media (max-height: 370px) {
+  #vx-music.mini #vx-frame {
+    right: 52px;
+    top: 0;
+  }
+}

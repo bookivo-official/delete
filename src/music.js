@@ -137,14 +137,31 @@ const [prev, toggle, next, repeat, hide] = [
   bar.append(button);
   return button;
 });
-hide.onclick = $("video-toggle").onclick;
-hide.title = "Hide and stop YouTube";
+const summary = panel.querySelector("summary");
+function mini(on) {
+  panel.classList.toggle("mini", on);
+  panel.scrollTop = 0;
+  summary.title = on ? "Restore VX Radio" : "Music player";
+  summary.setAttribute("aria-label", summary.title);
+}
+summary.addEventListener("click", (event) => {
+  if (panel.classList.contains("mini")) {
+    event.preventDefault();
+    mini(false);
+  }
+});
+hide.onclick = () => {
+  mini(true);
+  summary.focus({ preventScroll: true });
+};
+hide.title = "Minimize YouTube";
 hide.setAttribute("aria-label", hide.title);
 let yt,
   api,
   timeout,
   loop = false;
 function unload() {
+  mini(false);
   clearTimeout(timeout);
   const old = yt;
   yt = null;

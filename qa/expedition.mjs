@@ -116,17 +116,30 @@ try {
     "next",
     true,
   ]);
-  await click("#vx-online-video-toggle");
-  await p.waitForSelector("#vx-frame iframe", { state: "detached" });
-  assert.equal(
-    await p
-      .locator("details")
-      .first()
-      .evaluate((e) => e.open),
-    false,
-  );
-  console.log("YouTube simulated controls passed");
-  await click("summary");
+  await click("#vx-online-play");
+  const original = await p.locator("#vx-frame iframe").elementHandle();
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [1040, 600],
+  ]) {
+    await p.setViewportSize({ width, height });
+    await click("#vx-online-video-toggle");
+    const box = await original.boundingBox();
+    assert(box.width === 200 && box.height === 200);
+    assert(await p.locator(".mini summary svg").isVisible());
+    await click("summary");
+    assert(
+      await original.evaluate(
+        (el) => el === document.querySelector("#vx-frame iframe"),
+      ),
+    );
+    assert.equal(
+      await p.locator("#vx-online-play").getAttribute("aria-label"),
+      "Pause",
+    );
+  }
+  console.log("YouTube simulated controls and mini player passed");
   await click("#vx-lib");
   assert.equal(await p.locator("#vx-list option").count(), 17);
   await click("#vx-play");
