@@ -1302,11 +1302,13 @@ header {
   height: 44px;
   padding: 0;
 }
+#vx-online-play,
 #vx-play,
 .vx-controls [aria-pressed="true"] {
   background: var(--cyan);
   color: #07131a;
 }
+#vx-online-play svg,
 #vx-play svg {
   fill: currentColor;
 }
@@ -1513,4 +1515,14 @@ header {
 }
 #vx-library[hidden] {
   display: none;
+}
+.vx-controls[hidden] {
+  display: none;
+}
+.vx-controls button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+#vx-stream small {
+  color: #b3d3e8;
 }

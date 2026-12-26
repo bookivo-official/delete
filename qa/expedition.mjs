@@ -49,6 +49,41 @@ try {
   await frame("vxmobile");
   await p.setViewportSize({ width: 1040, height: 600 });
   await click("summary");
+  await p.evaluate(() => {
+    window.calls = [];
+    window.YT = {
+      Player: class {
+        constructor(el, { events }) {
+          this.events = events;
+          this.state = -1;
+          events.onReady({ target: this });
+        }
+        getPlayerState() {
+          return this.state;
+        }
+        change(data) {
+          this.state = data;
+          this.events.onStateChange({ target: this, data });
+        }
+        playVideo() {
+          this.change(1);
+        }
+        pauseVideo() {
+          this.change(2);
+        }
+        previousVideo() {
+          calls.push("prev");
+        }
+        nextVideo() {
+          calls.push("next");
+        }
+        setLoop(x) {
+          calls.push(x);
+        }
+        destroy() {}
+      },
+    };
+  });
   await p.route("https://www.youtube.com/embed/**", (route) =>
     route.fulfill({ body: "", contentType: "text/html" }),
   );
@@ -67,6 +102,31 @@ try {
       ),
     );
   }
+  await click("#vx-online-play");
+  assert.equal(
+    await p.locator("#vx-online-play").getAttribute("aria-label"),
+    "Pause",
+  );
+  await click("#vx-online-play");
+  await click("#vx-online-prev");
+  await click("#vx-online-next");
+  await click("#vx-online-loop");
+  assert.deepEqual(await p.evaluate(() => window.calls), [
+    "prev",
+    "next",
+    true,
+  ]);
+  await click("#vx-online-video-toggle");
+  await p.waitForSelector("#vx-frame iframe", { state: "detached" });
+  assert.equal(
+    await p
+      .locator("details")
+      .first()
+      .evaluate((e) => e.open),
+    false,
+  );
+  console.log("YouTube simulated controls passed");
+  await click("summary");
   await click("#vx-lib");
   assert.equal(await p.locator("#vx-list option").count(), 17);
   await click("#vx-play");
